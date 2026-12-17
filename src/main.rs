@@ -1,6 +1,9 @@
+#![recursion_limit = "512"]
+
 use gpui_kit::{component::label::Label, component::TitleBar, *};
 
 mod clipboard;
+mod overlay;
 mod platform;
 mod store;
 

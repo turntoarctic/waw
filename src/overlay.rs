@@ -1,0 +1,153 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+// 显式导入而非 glob：gpui 的 `test` 属性宏会覆盖内置 #[test] 导致递归展开炸掉
+use gpui_kit::{
+    div, point, px, rgba, size, App, AppContext, AnyWindowHandle, Bounds, Context, IntoElement,
+    ParentElement, Pixels, Render, RenderImage, Styled, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowKind, WindowOptions,
+};
+
+use crate::platform;
+use crate::store::{ClipItem, Store};
+
+pub enum OverlayMode {
+    Clipboard,
+}
+
+pub fn overlay_rect(display: Bounds<Pixels>, height: f32) -> Bounds<Pixels> {
+    Bounds {
+        origin: point(px(0.), display.origin.y),
+        size: size(display.size.width, px(height)),
+    }
+}
+
+/// 跨任务共享的快捷条状态（事件桥与窗口实体各持一份 Arc<Mutex> 克隆）
+pub struct Overlay {
+    pub mode: OverlayMode,
+    pub window: Option<AnyWindowHandle>,
+    pub items: Vec<ClipItem>,
+    pub selected: usize,
+    pub query: String,
+    pub thumbs: HashMap<u64, Arc<RenderImage>>,
+    pub saved_focus: Option<platform::SavedFocus>,
+    pub store: Arc<Mutex<Store>>,
+}
+
+/// gpui 窗口实体：每次唤出重建；Render 按 mode 分发到对应工具视图
+pub struct OverlayRoot {
+    pub overlay: Arc<Mutex<Overlay>>,
+    pub store: Arc<Mutex<Store>>,
+}
+
+pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
+    Arc::new(Mutex::new(Overlay {
+        mode: OverlayMode::Clipboard,
+        window: None,
+        items: Vec::new(),
+        selected: 0,
+        query: String::new(),
+        thumbs: HashMap::new(),
+        saved_focus: None,
+        store,
+    }))
+}
+
+/// 唤出/隐藏快捷条
+pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let is_open = o.lock().unwrap().window.is_some();
+    if is_open {
+        close(o, cx);
+    } else {
+        open(o, cx);
+    }
+}
+
+/// 隐藏即关窗（gpui 0.3 无 Window::hide）
+pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let handle = o.lock().unwrap().window.take();
+    if let Some(h) = handle {
+        let _ = h.update(cx, |_, window, _| window.remove_window());
+    }
+}
+
+/// 唤出：按主显示器计算位置，重建窗口
+pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let display_bounds = cx
+        .primary_display()
+        .map(|d| d.bounds())
+        .unwrap_or_else(|| Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(1440.), px(900.)),
+        });
+    let rect = overlay_rect(display_bounds, 140.0);
+    let store_arc = o.lock().unwrap().store.clone();
+    let store = store_arc.lock().unwrap();
+    let mut s = o.lock().unwrap();
+    s.items = store.recent(100).unwrap_or_default();
+    s.selected = 0;
+    s.query.clear();
+    drop(store);
+    let ov = o.clone();
+    let task = gpui_kit::open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(rect)),
+            kind: WindowKind::PopUp, // Windows 上 = WS_EX_TOOLWINDOW | WS_EX_TOPMOST
+            window_background: WindowBackgroundAppearance::Transparent,
+            focus: true,
+            show: true,
+            titlebar: None,
+            is_movable: false,
+            is_resizable: false,
+            ..Default::default()
+        },
+        cx,
+        move |_, cx| {
+            cx.new(|_| OverlayRoot {
+                overlay: ov.clone(),
+                store: ov.lock().unwrap().store.clone(),
+            })
+        },
+    );
+    let ov = o.clone();
+    cx.spawn(async move |cx| {
+        if let Ok((handle, _)) = task.await {
+            ov.lock().unwrap().window = Some(handle);
+        }
+    })
+    .detach();
+}
+
+impl Render for OverlayRoot {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let _o = self.overlay.lock().unwrap();
+        div()
+            .size_full()
+            .bg(rgba(0x1E1E20E6)) // 深色 85% 不透明
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .child("Paste 条占位（Task 6 接入）"),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlay_rect_is_fullwidth_top_aligned() {
+        let display = Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(1440.), px(900.)),
+        };
+        let r: Bounds<Pixels> = overlay_rect(display, 140.0);
+        assert_eq!(r.origin, point(px(0.), px(0.)));
+        assert_eq!(r.size.width, px(1440.));
+        assert_eq!(r.size.height, px(140.));
+    }
+}

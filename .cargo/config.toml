@@ -1,0 +1,3 @@
+# gpui 的 div() 链条类型极深，rustc 编译测试二进制时默认线程栈(1MB)会溢出
+[env]
+RUST_MIN_STACK = "33554432"
