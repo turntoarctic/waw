@@ -1,9 +1,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::{FluentBuilder as _, StyledImage as _};
 use gpui_kit::{
-    BoxShadow, ClickEvent, Context, FontWeight, ImageSource, InteractiveElement as _, IntoElement,
-    ObjectFit, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div,
-    img, px, rgba,
+    ClickEvent, Context, FontWeight, ImageSource, InteractiveElement as _, IntoElement, ObjectFit,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, img, px,
+    rgba,
 };
 
 use super::super::PasteRoot;
@@ -62,6 +62,7 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         .relative()
         .w(px(CARD_WIDTH))
         .h(px(CARD_HEIGHT))
+        .flex_grow_0()
         .flex_shrink_0()
         .flex()
         .flex_col()
@@ -83,26 +84,12 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         }));
 
     if model.selected {
-        card = card.border_color(rgba(ACCENT_BORDER)).shadow(vec![
-            BoxShadow::new(px(0.), px(4.), ink(0x168CF040))
-                .blur_radius(px(14.))
-                .spread_radius(px(-4.)),
-        ]);
+        // 选中态只换描边颜色：不加阴影、不改边框宽度、不改任何尺寸。
+        card = card.border_color(rgba(ACCENT_BORDER));
     } else {
         card = card
             .border_color(rgba(BORDER))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(3.), ink(0x3C30201A))
-                    .blur_radius(px(10.))
-                    .spread_radius(px(-6.)),
-            ])
-            .hover(|style| {
-                style.border_color(rgba(BORDER_STRONG)).shadow(vec![
-                    BoxShadow::new(px(0.), px(5.), ink(0x3C302026))
-                        .blur_radius(px(14.))
-                        .spread_radius(px(-6.)),
-                ])
-            });
+            .hover(|style| style.border_color(rgba(BORDER_STRONG)));
     }
 
     let header = div()
