@@ -1,5 +1,6 @@
 use gpui_kit::{component::label::Label, component::TitleBar, *};
 
+mod clipboard;
 mod store;
 
 actions!(toolbox, [Quit]);
