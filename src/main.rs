@@ -1,5 +1,7 @@
 use gpui_kit::{component::label::Label, component::TitleBar, *};
 
+mod store;
+
 actions!(toolbox, [Quit]);
 
 struct Toolbox;
