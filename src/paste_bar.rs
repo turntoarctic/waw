@@ -108,18 +108,18 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
         },
     );
 
-    let search = Input::new(&root.search.clone()).w(px(200.));
+    let search = Input::new(&root.search.clone()).w(px(240.));
 
+    // 顶部一行放搜索框，下面是卡片行
     div()
         .size_full()
         .flex()
-        .flex_row()
-        .items_center()
+        .flex_col()
         .gap_2()
         .p_2()
         .bg(rgba(0xFFFFFFE8)) // 亮色 91% 不透明
+        .child(div().flex().flex_row().justify_end().child(search))
         .child(row)
-        .child(search)
         .on_key_down(cx.listener(|root, ev: &KeyDownEvent, window, cx| {
             // 输入框聚焦时不抢键（打字/光标移动归输入框）
             let input_focused = window

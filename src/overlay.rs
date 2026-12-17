@@ -84,7 +84,7 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
             origin: point(px(0.), px(0.)),
             size: size(px(1440.), px(900.)),
         });
-    let rect = overlay_rect(display_bounds, 140.0);
+    let rect = overlay_rect(display_bounds, 180.0);
     let store_arc = o.lock().unwrap().store.clone();
     let store = store_arc.lock().unwrap();
     let mut s = o.lock().unwrap();
