@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use super::super::PasteRoot;
 use super::super::actions;
-use super::super::layout::{CARD_HEIGHT, CARD_WIDTH};
+use super::super::layout::{CARD_HEIGHT, CARD_RADIUS, CARD_WIDTH};
 use super::super::model::ClipKind;
 use super::super::thumbs::Thumb;
 use crate::ui::theme::*;
@@ -65,7 +65,7 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         .flex_shrink_0()
         .flex()
         .flex_col()
-        .rounded(px(22.))
+        .rounded(px(CARD_RADIUS))
         .overflow_hidden()
         .border_2()
         .bg(rgba(CARD_BODY))
@@ -107,18 +107,20 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
 
     let header = div()
         .relative()
-        .h(px(56.))
+        .h(px(50.))
         .w_full()
         .flex_shrink_0()
         .overflow_hidden()
+        .rounded_tl(px(CARD_RADIUS - 2.))
+        .rounded_tr(px(CARD_RADIUS - 2.))
         .bg(gradient(135., palette.from, palette.to))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(0.))
-                .px(px(14.))
-                .pt(px(8.))
+                .px(px(12.))
+                .pt(px(6.))
                 .child(
                     div()
                         .flex()
@@ -126,10 +128,10 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                         .gap(px(5.))
                         .child(
                             div()
-                                .text_size(px(16.))
+                                .text_size(px(15.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgba(0xFFFFFFFF))
-                                .line_height(px(21.))
+                                .line_height(px(20.))
                                 .child(model.kind.label()),
                         )
                         .when(model.pinned, |this| {
@@ -138,9 +140,9 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 )
                 .child(
                     div()
-                        .text_size(px(11.5))
+                        .text_size(px(11.))
                         .text_color(rgba(0xFFFFFFD9))
-                        .line_height(px(15.))
+                        .line_height(px(14.))
                         .child(model.age.clone()),
                 ),
         )
@@ -149,9 +151,10 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 .absolute()
                 .right(px(0.))
                 .top(px(0.))
-                .w(px(64.))
-                .h(px(56.))
-                .rounded_bl(px(20.))
+                .w(px(54.))
+                .h(px(50.))
+                .rounded_bl(px(17.))
+                .rounded_tr(px(CARD_RADIUS - 2.))
                 .bg(rgba(0xFFFFFF33))
                 .border_l_1()
                 .border_color(rgba(0xFFFFFF26))
@@ -159,7 +162,7 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 .items_center()
                 .justify_center()
                 .text_color(rgba(0xFFFFFFFF))
-                .child(icon(kind_icon(model.kind), 26.)),
+                .child(icon(kind_icon(model.kind), 22.)),
         );
 
     card = card.child(header);
@@ -189,20 +192,20 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 body = body.child(
                     div()
                         .absolute()
-                        .bottom(px(10.))
+                        .bottom(px(8.))
                         .left(px(0.))
                         .right(px(0.))
                         .flex()
                         .justify_center()
                         .child(
                             div()
-                                .h(px(24.))
-                                .px(px(10.))
+                                .h(px(22.))
+                                .px(px(8.))
                                 .rounded_full()
                                 .bg(rgba(0x1E1A1480))
                                 .flex()
                                 .items_center()
-                                .text_size(px(10.5))
+                                .text_size(px(10.))
                                 .text_color(rgba(0xFFFFFFFF))
                                 .child(detail.clone()),
                         ),
@@ -220,24 +223,24 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 .flex()
                 .flex_col()
                 .justify_center()
-                .gap(px(8.))
-                .px(px(16.))
+                .gap(px(6.))
+                .px(px(12.))
                 .bg(gradient(158., tint(palette.from, 0x26), CARD_BODY))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(9.))
+                        .gap(px(7.))
                         .child(
                             div()
-                                .size(px(38.))
-                                .rounded(px(11.))
+                                .size(px(34.))
+                                .rounded(px(10.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .bg(gradient(135., palette.from, palette.to))
                                 .text_color(rgba(0xFFFFFFFF))
-                                .child(icon(IconName::Globe, 20.)),
+                                .child(icon(IconName::Globe, 18.)),
                         )
                         .child(
                             div()
@@ -247,17 +250,17 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                                 .min_w(px(0.))
                                 .child(
                                     div()
-                                        .text_size(px(17.))
+                                        .text_size(px(16.))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .line_height(px(21.))
+                                        .line_height(px(20.))
                                         .text_color(rgba(TEXT_PRIMARY))
                                         .truncate()
                                         .child(domain.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(11.))
-                                        .line_height(px(14.))
+                                        .text_size(px(10.5))
+                                        .line_height(px(13.))
                                         .text_color(rgba(TEXT_MUTED))
                                         .truncate()
                                         .child(if path.is_empty() {
@@ -272,7 +275,7 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(5.))
+                        .gap(px(4.))
                         .child(
                             div()
                                 .h(px(7.))
@@ -283,26 +286,26 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                         .child(
                             div()
                                 .h(px(7.))
-                                .w(px(178.))
+                                .w(px(160.))
                                 .rounded_full()
                                 .bg(rgba(tint(palette.from, 0x33))),
                         )
                         .child(
                             div()
                                 .h(px(7.))
-                                .w(px(124.))
+                                .w(px(112.))
                                 .rounded_full()
                                 .bg(rgba(tint(palette.from, 0x24))),
                         ),
                 );
 
             let footer = div()
-                .h(px(46.))
+                .h(px(44.))
                 .w_full()
                 .flex_shrink_0()
                 .flex()
                 .items_center()
-                .px(px(14.))
+                .px(px(12.))
                 .gap(px(8.))
                 .border_t_1()
                 .border_color(rgba(BORDER_SOFT))
@@ -315,16 +318,16 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                         .gap(px(1.))
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(px(12.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .line_height(px(16.))
+                                .line_height(px(15.))
                                 .text_color(rgba(TEXT_PRIMARY))
                                 .truncate()
                                 .child(domain),
                         )
                         .child(
                             div()
-                                .text_size(px(10.5))
+                                .text_size(px(10.))
                                 .line_height(px(13.))
                                 .text_color(rgba(TEXT_MUTED))
                                 .truncate()
@@ -340,22 +343,22 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 .min_h(px(0.))
                 .overflow_hidden()
                 .bg(rgba(CARD_BODY))
-                .px(px(14.))
-                .pt(px(12.))
+                .px(px(12.))
+                .pt(px(10.))
                 .text_size(px(12.5))
                 .line_height(px(18.))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(rgba(TEXT_PRIMARY))
                 .child(model.preview.clone());
             let footer = div()
-                .h(px(34.))
+                .h(px(30.))
                 .w_full()
                 .flex_shrink_0()
                 .flex()
                 .items_center()
                 .justify_center()
                 .gap(px(8.))
-                .px(px(14.))
+                .px(px(12.))
                 .text_size(px(10.5))
                 .text_color(rgba(TEXT_MUTED))
                 .child(model.detail.clone().unwrap_or_default());

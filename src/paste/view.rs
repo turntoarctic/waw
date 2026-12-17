@@ -24,7 +24,6 @@ struct ViewSnapshot {
     query: String,
     filter: Filter,
     total_items: usize,
-    visible_len: usize,
     position: Option<usize>,
     cards: Vec<CardModel>,
 }
@@ -77,7 +76,6 @@ fn snapshot(root: &PasteRoot) -> ViewSnapshot {
         query: paste.query.clone(),
         filter: paste.filter,
         total_items: paste.items.len(),
-        visible_len: visible.len(),
         position: (!visible.is_empty()).then_some(paste.selected + 1),
         cards,
     }
@@ -145,10 +143,7 @@ pub fn render(
             .child(rail)
     };
 
-    let footer = footer::render(
-        snap.position.map(|position| (position, snap.visible_len)),
-        compact,
-    );
+    let footer = footer::render(snap.position.is_some(), compact);
 
     let mut panel = div()
         .relative()
