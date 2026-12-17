@@ -1,7 +1,7 @@
 //! 剪贴板面板的尺寸基准（参考 Paste 视频里的底部悬浮窗口）。
 //! 布局与组件共用这里的数值，避免各自写一份魔法数。
 
-pub const PANEL_WIDTH_RATIO: f32 = 0.90;
+pub const PANEL_WIDTH_RATIO: f32 = 0.98;
 pub const PANEL_MIN_WIDTH: f32 = 860.;
 pub const PANEL_SIDE_MARGIN: f32 = 16.;
 pub const PANEL_RADIUS: f32 = 24.;
@@ -23,7 +23,7 @@ pub const PAGE_SIZE: usize = 100;
 /// 低于这个逻辑宽度时，底栏使用更紧凑的版本。
 pub const COMPACT_BELOW_WIDTH: f32 = 900.;
 
-/// 悬浮窗口宽度跟随主显示器：约为屏幕宽度的 90%，
+/// 悬浮窗口宽度跟随主显示器：约为屏幕宽度的 98%，
 /// 小屏时至少保留 860px 的可用宽度，但最多贴齐左右各 16px 的屏幕边距。
 pub fn overlay_width_for_screen(display_width: f32) -> f32 {
     if display_width <= 320. {

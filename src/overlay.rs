@@ -148,14 +148,23 @@ mod tests {
             size: size(px(1440.), px(900.)),
         };
         let wide = overlay_bounds(display);
-        assert_eq!(wide.size.width, px(1296.));
+        assert_eq!(wide.size.width, px(1408.));
         assert_eq!(wide.size.height, px(300.));
-        assert_eq!(wide.origin.x, px(72.));
+        assert_eq!(wide.origin.x, px(16.));
         assert_eq!(wide.origin.y, px(600.));
         assert_eq!(
             wide.origin.y + wide.size.height,
             display.origin.y + display.size.height
         );
+
+        // 98% 的宽度比例在更宽的屏幕上真正生效，而不是总被 16px 边距兜底限制。
+        let wide_display = Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(1920.), px(1080.)),
+        };
+        let wide_screen = overlay_bounds(wide_display);
+        assert_eq!(wide_screen.size.width, px(1882.));
+        assert_eq!(wide_screen.origin.x, px(19.));
 
         // 小屏宽度受屏幕限制，仍保持 16px 边距和居中。
         let small = Bounds {
