@@ -28,7 +28,9 @@ mod imp {
     };
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, IsWindow, SetForegroundWindow,
+    };
 
     use super::build_cf_html;
 
@@ -39,7 +41,8 @@ mod imp {
 
     pub fn restore_focus(f: super::SavedFocus) -> bool {
         let hwnd = HWND(f.0 as *mut _);
-        unsafe { SetForegroundWindow(hwnd).as_bool() }
+        // HWND 会被系统回收复用：过期句柄可能指向无关窗口，先验证再恢复
+        unsafe { IsWindow(Some(hwnd)).as_bool() && SetForegroundWindow(hwnd).as_bool() }
     }
 
     fn alloc_bytes(bytes: &[u8]) -> windows::core::Result<HANDLE> {

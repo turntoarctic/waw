@@ -121,7 +121,20 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
         .child(div().flex().flex_row().justify_end().child(search))
         .child(row)
         .on_key_down(cx.listener(|root, ev: &KeyDownEvent, window, cx| {
-            // 输入框聚焦时不抢键（打字/光标移动归输入框）
+            let key = ev.keystroke.key.as_str();
+            // Enter/Esc 任何时候都生效（输入框聚焦时也不例外）
+            match key {
+                "enter" => {
+                    paste_selected(root, cx);
+                    return;
+                }
+                "escape" => {
+                    overlay::close(&root.overlay.clone(), cx);
+                    return;
+                }
+                _ => {}
+            }
+            // 其余键（方向/数字）在输入框聚焦时归输入框
             let input_focused = window
                 .focused(cx)
                 .map(|fh| fh == root.search.focus_handle(cx))
@@ -129,7 +142,6 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
             if input_focused {
                 return;
             }
-            let key = ev.keystroke.key.as_str();
             let mut o = root.overlay.lock().unwrap();
             let idxs = filtered(&o.items, &o.query);
             match key {
@@ -146,16 +158,6 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
                     o.selected = move_selection(o.selected, -1, idxs.len());
                 }
                 "right" => o.selected = move_selection(o.selected, 1, idxs.len()),
-                "enter" => {
-                    drop(o);
-                    paste_selected(root, cx);
-                    return;
-                }
-                "escape" => {
-                    drop(o);
-                    overlay::close(&root.overlay.clone(), cx);
-                    return;
-                }
                 k if matches!(k, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") => {
                     let n: usize = k.parse().unwrap();
                     if n >= 1 && n <= idxs.len() {
@@ -177,23 +179,30 @@ fn paste_selected(root: &OverlayRoot, cx: &mut Context<OverlayRoot>) {
         let idxs = filtered(&o.items, &o.query);
         let Some(&abs) = idxs.get(o.selected) else { return };
         let item = &o.items[abs];
-        if let Some(png) = &item.image_png {
-            // 纯图片项：arboard 写回 RGBA
-            if let Ok(dyn_img) = image::load_from_memory(png) {
+        // 写入失败即中止：否则 Ctrl+V 会把旧剪贴板内容打进目标应用；面板保持打开可重试
+        let write_ok = if let Some(png) = &item.image_png {
+            image::load_from_memory(png).ok().and_then(|dyn_img| {
                 let rgba = dyn_img.to_rgba8();
-                if let Ok(mut cb) = arboard::Clipboard::new() {
-                    let _ = cb.set().image(arboard::ImageData {
-                        width: rgba.width() as usize,
-                        height: rgba.height() as usize,
-                        bytes: std::borrow::Cow::Owned(rgba.into_raw()),
-                    });
-                }
-            }
+                arboard::Clipboard::new().ok().and_then(|mut cb| {
+                    cb.set()
+                        .image(arboard::ImageData {
+                            width: rgba.width() as usize,
+                            height: rgba.height() as usize,
+                            bytes: std::borrow::Cow::Owned(rgba.into_raw()),
+                        })
+                        .ok()
+                })
+            })
+            .is_some()
         } else {
-            let _ = crate::platform::write_clipboard_multi(
+            crate::platform::write_clipboard_multi(
                 item.text.as_deref(),
                 item.html.as_deref(),
-            );
+            )
+            .is_ok()
+        };
+        if !write_ok {
+            return;
         }
         focus = o.saved_focus.take();
     }
@@ -220,4 +229,41 @@ fn make_thumb(png: &[u8]) -> Option<Arc<RenderImage>> {
     let dyn_img = image::load_from_memory(png).ok()?;
     let thumb = dyn_img.thumbnail(300, 300).to_rgba8();
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(thumb)])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(text: Option<&str>) -> ClipItem {
+        ClipItem {
+            id: 0,
+            ts: 0,
+            hash: 0,
+            text: text.map(|s| s.to_string()),
+            html: None,
+            image_png: None,
+        }
+    }
+
+    #[test]
+    fn move_selection_clamps_no_wrap() {
+        assert_eq!(move_selection(0, -1, 5), 0); // 最左不再回绕
+        assert_eq!(move_selection(4, 1, 5), 4); // 最右不再回绕
+        assert_eq!(move_selection(2, 1, 5), 3);
+        assert_eq!(move_selection(0, 1, 0), 0); // 空列表安全
+    }
+
+    #[test]
+    fn filtered_case_insensitive_empty_query_all() {
+        let items = vec![
+            item(Some("Hello World")),
+            item(Some("rust code")),
+            item(Some("[图片]")),
+        ];
+        assert_eq!(filtered(&items, "").len(), 3);
+        assert_eq!(filtered(&items, "hello"), vec![0]);
+        assert_eq!(filtered(&items, "RUST"), vec![1]);
+        assert!(filtered(&items, "zzz").is_empty());
+    }
 }

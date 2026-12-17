@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
     div, point, px, rgba, size, App, AppContext, AnyWindowHandle, Bounds, Context, Entity,
-    IntoElement, ParentElement, Pixels, Render, RenderImage, Styled, Window,
+    IntoElement, ParentElement, Pixels, Render, RenderImage, Window,
     WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
 };
 
@@ -28,6 +28,8 @@ pub fn overlay_rect(display: Bounds<Pixels>, height: f32) -> Bounds<Pixels> {
 pub struct Overlay {
     pub mode: OverlayMode,
     pub window: Option<AnyWindowHandle>,
+    /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按 Alt+V 开出孤儿窗口
+    pub opening: bool,
     pub items: Vec<ClipItem>,
     pub selected: usize,
     pub query: String,
@@ -48,6 +50,7 @@ pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
     Arc::new(Mutex::new(Overlay {
         mode: OverlayMode::Clipboard,
         window: None,
+        opening: false,
         items: Vec::new(),
         selected: 0,
         query: String::new(),
@@ -67,15 +70,19 @@ pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     }
 }
 
-/// 隐藏即关窗（gpui 0.3 无 Window::hide）
+/// 隐藏即关窗（gpui 0.3 无 Window::hide）；焦点对象随之失效，一并清除
 pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
-    let handle = o.lock().unwrap().window.take();
+    let handle = {
+        let mut s = o.lock().unwrap();
+        s.saved_focus = None;
+        s.window.take()
+    };
     if let Some(h) = handle {
         let _ = h.update(cx, |_, window, _| window.remove_window());
     }
 }
 
-/// 唤出：按主显示器计算位置，重建窗口
+/// 唤出：按主显示器计算位置，重建窗口；期间 opening=true 防重入
 pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let display_bounds = cx
         .primary_display()
@@ -88,6 +95,12 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let store_arc = o.lock().unwrap().store.clone();
     let store = store_arc.lock().unwrap();
     let mut s = o.lock().unwrap();
+    if s.window.is_some() || s.opening {
+        return;
+    }
+    s.opening = true;
+    // 每次打开都重新捕获前台窗口（工具箱按钮打开时捕获到的是工具箱自身，可接受）
+    s.saved_focus = platform::capture_focus();
     s.items = store.recent(100).unwrap_or_default();
     s.selected = 0;
     s.query.clear();
@@ -120,10 +133,13 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
         },
     );
     let ov = o.clone();
-    cx.spawn(async move |cx| {
-        if let Ok((handle, _)) = task.await {
-            ov.lock().unwrap().window = Some(handle);
+    cx.spawn(async move |_cx| {
+        let mut s = ov.lock().unwrap();
+        match task.await {
+            Ok((handle, _)) => s.window = Some(handle),
+            Err(_) => {}
         }
+        s.opening = false; // 成功/失败都要复位，否则热键永久失效
     })
     .detach();
 }

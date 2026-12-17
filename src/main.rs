@@ -290,11 +290,7 @@ fn main() {
                             && ev.state() == global_hotkey::HotKeyState::Pressed
                         {
                             let _ = cx.update(|cx| {
-                                let is_open = overlay2.lock().unwrap().window.is_some();
-                                if !is_open {
-                                    overlay2.lock().unwrap().saved_focus =
-                                        platform::capture_focus();
-                                }
+                                // 捕获焦点由 overlay::open 负责（含工具箱按钮路径）
                                 overlay::toggle(&overlay2, cx);
                             });
                         }

@@ -10,26 +10,18 @@ pub struct Sampled {
 }
 
 pub fn strip_html(s: &str) -> String {
-    // 先去掉 script/style 块（内容不应出现在预览里），再剥标签
-    let mut no_block = String::with_capacity(s.len());
-    let lower = s.to_lowercase();
-    for block in ["<script", "<style"] {
-        let _ = block;
-    }
-    let mut rest: &str = &lower; // 只用于找边界；输出仍取原文片段
+    // 原位扫描（不复制 lowercase 副本——其字节长度可能与原文不同导致偏移错位）：
+    // 跳过 <...> 标签；script/style 块连同内容一起跳过（ASCII 大小写不敏感）
     let mut out = String::with_capacity(s.len());
     let mut i = 0usize;
     let bytes = s.as_bytes();
-    // 逐字符扫描：跳过 <...> 标签，script/style 块连同内容一起跳过
-    let lower_bytes = lower.as_bytes();
     while i < bytes.len() {
         if bytes[i] == b'<' {
-            // 找块起点
-            let is_script = lower_bytes[i..].starts_with(b"<script");
-            let is_style = lower_bytes[i..].starts_with(b"<style");
+            let is_script = starts_with_ci(&bytes[i..], b"<script");
+            let is_style = starts_with_ci(&bytes[i..], b"<style");
             if is_script || is_style {
-                let close = if is_script { "</script>" } else { "</style>" };
-                match lower[i..].find(close) {
+                let close: &[u8] = if is_script { b"</script>" } else { b"</style>" };
+                match lower_find(&bytes[i..], close) {
                     Some(end) => {
                         i += end + close.len();
                         continue;
@@ -51,7 +43,6 @@ pub fn strip_html(s: &str) -> String {
         out.push_str(&s[i..end]);
         i = end;
     }
-    let _ = (&no_block, rest);
     // 解常见实体
     let out = out
         .replace("&amp;", "&")
@@ -74,6 +65,20 @@ pub fn strip_html(s: &str) -> String {
         }
     }
     collapsed.trim().to_string()
+}
+
+/// ASCII 大小写不敏感地找 needle 在 hay 中的字节偏移
+fn lower_find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    (0..=hay.len().saturating_sub(needle.len())).find(|&off| starts_with_ci(&hay[off..], needle))
+}
+
+/// ASCII 大小写不敏感前缀比较
+fn starts_with_ci(hay: &[u8], needle: &[u8]) -> bool {
+    hay.len() >= needle.len()
+        && hay[..needle.len()]
+            .iter()
+            .zip(needle)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
 fn primary<'a>(s: &'a Sampled) -> Primary<'a> {
@@ -161,6 +166,21 @@ pub fn classify(last_hash: Option<u64>, s: &Sampled) -> Option<NewClip> {
     })
 }
 
+fn sample(cb: &mut arboard::Clipboard) -> Option<Sampled> {
+    match cb.get().text() {
+        Ok(text) => Some(Sampled { text: Some(text), html: cb.get().html().ok(), image: None }),
+        Err(arboard::Error::ContentNotAvailable) => match cb.get().image() {
+            Ok(img) => Some(Sampled {
+                text: None,
+                html: None,
+                image: Some((img.width as u32, img.height as u32, img.bytes.into_owned())),
+            }),
+            Err(_) => None,
+        },
+        Err(_) => None, // 剪贴板被占用等：本轮放弃
+    }
+}
+
 pub fn spawn_poller(pause: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::sync::mpsc::Receiver<NewClip> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -176,21 +196,20 @@ pub fn spawn_poller(pause: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std
             if pause.load(std::sync::atomic::Ordering::Relaxed) {
                 continue;
             }
-            let sampled = match cb.get().text() {
-                Ok(text) => Sampled { text: Some(text), html: cb.get().html().ok(), image: None },
-                Err(arboard::Error::ContentNotAvailable) => match cb.get().image() {
-                    Ok(img) => Sampled {
-                        text: None,
-                        html: None,
-                        image: Some((img.width as u32, img.height as u32, img.bytes.into_owned())),
-                    },
-                    Err(_) => continue,
-                },
-                Err(_) => continue, // 剪贴板被占用等：跳过本轮
-            };
-            if let Some(nc) = classify(last_hash, &sampled) {
-                last_hash = Some(nc.hash);
+            // 双重采样：两次读到同一内容才认定剪贴板稳定（防 text/html 两轮读取间被并发写入撕裂）
+            let Some(s1) = sample(&mut cb) else { continue };
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            let Some(s2) = sample(&mut cb) else { continue };
+            let hash = content_hash(&s2);
+            if content_hash(&s1) != hash || Some(hash) == last_hash {
+                continue;
+            }
+            if let Some(nc) = classify(last_hash, &s2) {
+                last_hash = Some(hash);
                 let _ = tx.send(nc);
+            } else {
+                // 内容见过但被拒收（如超限大图）：标记已见，避免每轮重复哈希+PNG编码
+                last_hash = Some(hash);
             }
         }
     });
@@ -208,6 +227,14 @@ mod tests {
         assert!(!out.contains('x'));
         assert!(!out.contains('<'));
         assert!(out.contains("未闭合"));
+    }
+
+    #[test]
+    fn strip_html_case_shift_before_script_does_not_leak_block() {
+        // İ 小写化后字节长度变化（2→3），旧实现靠 to_lowercase 对齐偏移会让 script 内容漏进预览
+        let out = strip_html("İ<a>ı</a><script>bad()</script>tail");
+        assert!(!out.contains("bad"), "script content leaked: {out}");
+        assert!(out.contains("tail"));
     }
 
     #[test]
