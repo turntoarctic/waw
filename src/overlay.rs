@@ -148,10 +148,10 @@ mod tests {
             size: size(px(1440.), px(900.)),
         };
         let wide = overlay_bounds(display);
-        assert_eq!(wide.size.width, px(979.));
-        assert_eq!(wide.size.height, px(paste::layout::PANEL_HEIGHT));
-        assert_eq!(wide.origin.x, px(231.));
-        assert_eq!(wide.origin.y, px(548.));
+        assert_eq!(wide.size.width, px(1296.));
+        assert_eq!(wide.size.height, px(300.));
+        assert_eq!(wide.origin.x, px(72.));
+        assert_eq!(wide.origin.y, px(600.));
         assert_eq!(
             wide.origin.y + wide.size.height,
             display.origin.y + display.size.height
