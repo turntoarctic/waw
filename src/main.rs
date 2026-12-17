@@ -4,6 +4,7 @@ use gpui_kit::{component::label::Label, component::TitleBar, *};
 
 mod clipboard;
 mod overlay;
+mod paste_bar;
 mod platform;
 mod store;
 

@@ -2,13 +2,15 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 // 显式导入而非 glob：gpui 的 `test` 属性宏会覆盖内置 #[test] 导致递归展开炸掉
+use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    div, point, px, rgba, size, App, AppContext, AnyWindowHandle, Bounds, Context, IntoElement,
-    ParentElement, Pixels, Render, RenderImage, Styled, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions,
+    div, point, px, rgba, size, App, AppContext, AnyWindowHandle, Bounds, Context, Entity,
+    IntoElement, ParentElement, Pixels, Render, RenderImage, Styled, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
 };
 
 use crate::platform;
+use crate::paste_bar;
 use crate::store::{ClipItem, Store};
 
 pub enum OverlayMode {
@@ -38,6 +40,8 @@ pub struct Overlay {
 pub struct OverlayRoot {
     pub overlay: Arc<Mutex<Overlay>>,
     pub store: Arc<Mutex<Store>>,
+    pub search: Entity<InputState>,
+    pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
 }
 
 pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
@@ -102,10 +106,16 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
             ..Default::default()
         },
         cx,
-        move |_, cx| {
+        move |window, cx| {
+            let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索…"));
+            let enigo = Arc::new(Mutex::new(
+                enigo::Enigo::new(&enigo::Settings::default()).ok(),
+            ));
             cx.new(|_| OverlayRoot {
                 overlay: ov.clone(),
                 store: ov.lock().unwrap().store.clone(),
+                search,
+                enigo,
             })
         },
     );
@@ -119,19 +129,8 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
 }
 
 impl Render for OverlayRoot {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let _o = self.overlay.lock().unwrap();
-        div()
-            .size_full()
-            .bg(rgba(0x1E1E20E6)) // 深色 85% 不透明
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child("Paste 条占位（Task 6 接入）"),
-            )
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        paste_bar::render(self, window, cx)
     }
 }
 
