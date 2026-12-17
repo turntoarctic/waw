@@ -1,66 +1,47 @@
-use std::collections::HashMap;
+//! 置顶快捷窗口的宿主：只负责窗口生命周期和共享状态，
+//! 剪贴板的具体视图与行为都在 `paste/` 模块。
+
 use std::sync::{Arc, Mutex};
 
-// 显式导入而非 glob：gpui 的 `test` 属性宏会覆盖内置 #[test] 导致递归展开炸掉
-use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    div, point, px, rgba, size, App, AppContext, AnyWindowHandle, Bounds, Context, Entity,
-    IntoElement, ParentElement, Pixels, Render, RenderImage, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
+    AnyWindowHandle, App, Bounds, Pixels, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions, point, px, size,
 };
 
+use crate::paste::{self, PasteState};
 use crate::platform;
-use crate::paste_bar;
-use crate::store::{ClipItem, Store};
+use crate::store::Store;
 
-pub enum OverlayMode {
-    Clipboard,
-}
-
-pub fn overlay_rect(display: Bounds<Pixels>, height: f32) -> Bounds<Pixels> {
+/// 窗口贴齐主显示器宽度与顶部边缘，不设透明外边距。
+pub fn overlay_bounds(display: Bounds<Pixels>) -> Bounds<Pixels> {
+    let width = paste::layout::overlay_width_for_screen(display.size.width.as_f32());
     Bounds {
-        origin: point(px(0.), display.origin.y),
-        size: size(display.size.width, px(height)),
+        origin: point(display.origin.x, display.origin.y),
+        size: size(px(width), px(paste::layout::OVERLAY_HEIGHT)),
     }
 }
 
-/// 跨任务共享的快捷条状态（事件桥与窗口实体各持一份 Arc<Mutex> 克隆）
+/// 跨任务共享的快捷窗口状态（事件桥与窗口实体各持一份 Arc 克隆）。
 pub struct Overlay {
-    pub mode: OverlayMode,
     pub window: Option<AnyWindowHandle>,
-    /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按 Alt+V 开出孤儿窗口
+    /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按热键开出孤儿窗口。
     pub opening: bool,
-    pub items: Vec<ClipItem>,
-    pub selected: usize,
-    pub query: String,
-    pub thumbs: HashMap<u64, Arc<RenderImage>>,
     pub saved_focus: Option<platform::SavedFocus>,
     pub store: Arc<Mutex<Store>>,
-}
-
-/// gpui 窗口实体：每次唤出重建；Render 按 mode 分发到对应工具视图
-pub struct OverlayRoot {
-    pub overlay: Arc<Mutex<Overlay>>,
-    pub store: Arc<Mutex<Store>>,
-    pub search: Entity<InputState>,
-    pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
+    pub paste: PasteState,
 }
 
 pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
     Arc::new(Mutex::new(Overlay {
-        mode: OverlayMode::Clipboard,
         window: None,
         opening: false,
-        items: Vec::new(),
-        selected: 0,
-        query: String::new(),
-        thumbs: HashMap::new(),
         saved_focus: None,
         store,
+        paste: PasteState::default(),
     }))
 }
 
-/// 唤出/隐藏快捷条
+/// 唤出/隐藏快捷窗口。
 pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let is_open = o.lock().unwrap().window.is_some();
     if is_open {
@@ -70,46 +51,57 @@ pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     }
 }
 
-/// 隐藏即关窗（gpui 0.3 无 Window::hide）；焦点对象随之失效，一并清除
+/// 隐藏即关窗（gpui 0.3 无 Window::hide）；焦点对象随之失效，一并清除。
 pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let handle = {
-        let mut s = o.lock().unwrap();
-        s.saved_focus = None;
-        s.window.take()
+        let mut state = o.lock().unwrap();
+        state.saved_focus = None;
+        state.window.take()
     };
-    if let Some(h) = handle {
-        let _ = h.update(cx, |_, window, _| window.remove_window());
+    if let Some(handle) = handle {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
     }
 }
 
-/// 唤出：按主显示器计算位置，重建窗口；期间 opening=true 防重入
+/// 唤出：窗口铺满主显示器宽度并贴顶显示；期间 opening=true 防重入。
 pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let display_bounds = cx
         .primary_display()
-        .map(|d| d.bounds())
+        .map(|display| display.bounds())
         .unwrap_or_else(|| Bounds {
             origin: point(px(0.), px(0.)),
             size: size(px(1440.), px(900.)),
         });
-    let rect = overlay_rect(display_bounds, 180.0);
-    let store_arc = o.lock().unwrap().store.clone();
-    let store = store_arc.lock().unwrap();
-    let mut s = o.lock().unwrap();
-    if s.window.is_some() || s.opening {
+    // 先在 overlay 锁外读库，避免和后台轮询/粘贴动作的锁顺序互相等待。
+    let store = o.lock().unwrap().store.clone();
+    let items = store
+        .lock()
+        .unwrap()
+        .recent(paste::layout::PAGE_SIZE as i64)
+        .unwrap_or_default();
+    let rect = overlay_bounds(display_bounds);
+
+    let mut state = o.lock().unwrap();
+    if state.window.is_some() || state.opening {
         return;
     }
-    s.opening = true;
-    // 每次打开都重新捕获前台窗口（工具箱按钮打开时捕获到的是工具箱自身，可接受）
-    s.saved_focus = platform::capture_focus();
-    s.items = store.recent(100).unwrap_or_default();
-    s.selected = 0;
-    s.query.clear();
-    drop(store);
-    let ov = o.clone();
+    state.opening = true;
+    // 每次打开都在窗口创建前抓一次前台窗口，供双击粘贴后恢复焦点。
+    state.saved_focus = platform::capture_focus();
+    state.paste.reset(items);
+    drop(state);
+
+    let overlay_for_build = o.clone();
     let task = gpui_kit::open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(rect)),
-            kind: WindowKind::PopUp, // Windows 上 = WS_EX_TOOLWINDOW | WS_EX_TOPMOST
+            // 生产是工具浮窗（Windows 上 = WS_EX_TOOLWINDOW | WS_EX_TOPMOST）。
+            // 自动化截图工具不会列出工具浮窗，因此视觉验收时可通过环境变量临时用普通顶层窗口。
+            kind: if crate::app::dev::enabled("GPUI_TOOLBOX_OVERLAY_NORMAL_WINDOW") {
+                WindowKind::Normal
+            } else {
+                WindowKind::PopUp
+            },
             window_background: WindowBackgroundAppearance::Transparent,
             focus: true,
             show: true,
@@ -119,35 +111,24 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
             ..Default::default()
         },
         cx,
-        move |window, cx| {
-            let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索…"));
-            let enigo = Arc::new(Mutex::new(
-                enigo::Enigo::new(&enigo::Settings::default()).ok(),
-            ));
-            cx.new(|_| OverlayRoot {
-                overlay: ov.clone(),
-                store: ov.lock().unwrap().store.clone(),
-                search,
-                enigo,
-            })
-        },
+        move |window, cx| paste::create_root(overlay_for_build.clone(), window, cx),
     );
-    let ov = o.clone();
+
+    let overlay_for_task = o.clone();
     cx.spawn(async move |_cx| {
-        let mut s = ov.lock().unwrap();
-        match task.await {
-            Ok((handle, _)) => s.window = Some(handle),
-            Err(_) => {}
+        let result = task.await;
+        let mut state = overlay_for_task.lock().unwrap();
+        state.opening = false; // 成功/失败都要复位，否则热键永久失效
+        match result {
+            Ok((handle, _)) => state.window = Some(handle),
+            Err(error) => {
+                state.saved_focus = None;
+                eprintln!("打开剪贴板面板失败: {error:?}");
+            }
         }
-        s.opening = false; // 成功/失败都要复位，否则热键永久失效
+        drop(state);
     })
     .detach();
-}
-
-impl Render for OverlayRoot {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        paste_bar::render(self, window, cx)
-    }
 }
 
 #[cfg(test)]
@@ -155,14 +136,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overlay_rect_is_fullwidth_top_aligned() {
+    fn overlay_bounds_fills_screen_width_without_outer_gap() {
         let display = Bounds {
             origin: point(px(0.), px(0.)),
             size: size(px(1440.), px(900.)),
         };
-        let r: Bounds<Pixels> = overlay_rect(display, 140.0);
-        assert_eq!(r.origin, point(px(0.), px(0.)));
-        assert_eq!(r.size.width, px(1440.));
-        assert_eq!(r.size.height, px(140.));
+        let wide = overlay_bounds(display);
+        assert_eq!(wide.size.width, px(1440.));
+        assert_eq!(wide.size.height, px(paste::layout::OVERLAY_HEIGHT));
+        assert_eq!(wide.origin.x, px(0.));
+        assert_eq!(wide.origin.y, px(0.));
+
+        // 不同宽度屏幕都直接铺满。
+        let small = Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(800.), px(600.)),
+        };
+        let narrow = overlay_bounds(small);
+        assert_eq!(narrow.size.width, px(800.));
+        assert_eq!(narrow.origin.x, px(0.));
+
+        // 极端小屏不能算出负宽度。
+        let tiny = Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(300.), px(200.)),
+        };
+        assert_eq!(overlay_bounds(tiny).size.width, px(300.));
     }
 }

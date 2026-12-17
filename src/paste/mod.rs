@@ -1,0 +1,160 @@
+//! 剪贴板快捷窗口（Paste 式交互）。
+//!
+//! `model` 负责纯状态与筛选，`actions` 负责任何会写 Store / 系统剪贴板的操作，
+//! `view` 只做布局编排，视觉组件都在 `components/` 下。
+
+pub mod actions;
+mod components;
+pub mod layout;
+pub mod model;
+pub mod thumbs;
+pub mod view;
+
+use std::sync::{Arc, Mutex};
+
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, Focusable as _, IntoElement, Render, ScrollHandle,
+    SharedString, Subscription, Window,
+};
+
+use crate::overlay::Overlay;
+use crate::store::Store;
+
+pub use model::{ClipKind, PasteState};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind {
+    Success,
+    Error,
+}
+
+/// 面板内的短暂反馈（复制成功、写入失败等），显示在卡片区底部居中。
+#[derive(Clone)]
+pub struct Toast {
+    pub text: SharedString,
+    pub kind: ToastKind,
+}
+
+/// 剪贴板窗口的根视图。所有快捷键都在根节点 capture 阶段先处理，
+/// 所以搜索框聚焦时方向键、Ctrl+数字、Ctrl+P 仍然有效。
+pub struct PasteRoot {
+    pub overlay: Arc<Mutex<Overlay>>,
+    pub store: Arc<Mutex<Store>>,
+    pub search: Entity<InputState>,
+    pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
+    pub scroll: ScrollHandle,
+    pub toast: Option<Toast>,
+    toast_epoch: u64,
+    _search_subscription: Subscription,
+}
+
+impl PasteRoot {
+    /// 切换选中项/筛选时清掉旧提示；下一次复制会重新计时。
+    pub fn clear_toast(&mut self) {
+        if self.toast.take().is_some() {
+            self.toast_epoch = self.toast_epoch.wrapping_add(1);
+        }
+    }
+
+    pub fn show_toast(
+        &mut self,
+        kind: ToastKind,
+        text: impl Into<SharedString>,
+        cx: &mut Context<PasteRoot>,
+    ) {
+        self.toast_epoch = self.toast_epoch.wrapping_add(1);
+        let epoch = self.toast_epoch;
+        self.toast = Some(Toast {
+            text: text.into(),
+            kind,
+        });
+        cx.notify();
+
+        let delay = match kind {
+            ToastKind::Success => 1600,
+            ToastKind::Error => 3000,
+        };
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(delay))
+                .await;
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    if this.toast_epoch == epoch && this.toast.is_some() {
+                        this.toast = None;
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+}
+
+/// 由 `overlay::open` 的窗口构造闭包调用。
+pub fn create_root(
+    overlay: Arc<Mutex<Overlay>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<PasteRoot> {
+    let store = overlay.lock().unwrap().store.clone();
+    // 占位提示由视图自己绘制，避免使用只读的全局亮色主题里的 muted_foreground。
+    let search = cx.new(|cx| InputState::new(window, cx).placeholder(""));
+    let enigo = Arc::new(Mutex::new(
+        enigo::Enigo::new(&enigo::Settings::default()).ok(),
+    ));
+    let scroll = ScrollHandle::new();
+    let search_focus = search.focus_handle(cx);
+
+    let overlay_for_new = overlay.clone();
+    let store_for_new = store.clone();
+    let search_for_new = search.clone();
+    let enigo_for_new = enigo.clone();
+    let scroll_for_new = scroll.clone();
+    let entity = cx.new(move |cx| {
+        let overlay_for_sub = overlay_for_new.clone();
+        let scroll_for_sub = scroll_for_new.clone();
+        let subscription = cx.subscribe(
+            &search_for_new,
+            move |this: &mut PasteRoot, state, event: &InputEvent, cx| {
+                if !matches!(event, InputEvent::Change) {
+                    return;
+                }
+                let query = state.read(cx).value().to_string();
+                let changed = {
+                    let mut shared = overlay_for_sub.lock().unwrap();
+                    let changed = shared.paste.query != query;
+                    if changed {
+                        shared.paste.set_query(query);
+                        scroll_for_sub.scroll_to_item(0);
+                    }
+                    changed
+                };
+                if changed {
+                    this.clear_toast();
+                    cx.notify();
+                }
+            },
+        );
+        PasteRoot {
+            overlay: overlay_for_new,
+            store: store_for_new,
+            search: search_for_new,
+            enigo: enigo_for_new,
+            scroll: scroll_for_new,
+            toast: None,
+            toast_epoch: 0,
+            _search_subscription: subscription,
+        }
+    });
+
+    window.focus(&search_focus, cx);
+    entity
+}
+
+impl Render for PasteRoot {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        view::render(self, window, cx)
+    }
+}

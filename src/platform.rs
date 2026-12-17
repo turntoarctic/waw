@@ -26,17 +26,26 @@ mod imp {
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
     };
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsWindow, SetForegroundWindow,
+        GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
     };
 
     use super::build_cf_html;
 
     pub fn capture_focus() -> Option<super::SavedFocus> {
         let hwnd = unsafe { GetForegroundWindow() };
-        (!hwnd.0.is_null()).then(|| super::SavedFocus(hwnd.0 as isize))
+        if hwnd.0.is_null() {
+            return None;
+        }
+        // 从工具箱按钮打开面板时，前台窗口是本进程自己；此时只应写回剪贴板，
+        // 不能再把 Ctrl+V 发回工具箱。只有外部应用才记录为自动粘贴目标。
+        let mut process_id = 0u32;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut process_id));
+        }
+        (process_id != std::process::id()).then_some(super::SavedFocus(hwnd.0 as isize))
     }
 
     pub fn restore_focus(f: super::SavedFocus) -> bool {
@@ -71,7 +80,7 @@ mod imp {
             }
             anyhow::ensure!(opened, "OpenClipboard failed (busy)");
             let result = (|| -> anyhow::Result<()> {
-                EmptyClipboard();
+                let _ = EmptyClipboard();
                 if let Some(text) = text {
                     let wide: Vec<u8> = text
                         .encode_utf16()
@@ -111,10 +120,7 @@ mod imp {
         todo!("NSRunningApplication.activate(from options)")
     }
 
-    pub fn write_clipboard_multi(
-        text: Option<&str>,
-        html: Option<&str>,
-    ) -> anyhow::Result<()> {
+    pub fn write_clipboard_multi(text: Option<&str>, html: Option<&str>) -> anyhow::Result<()> {
         // NSPasteboard generalPasteboard: declareTypes [NSStringPboardType, NSHTMLPboardType] 逐个 setString
         let _ = (text, html);
         anyhow::bail!("macOS write_clipboard_multi: pending real-device verification")

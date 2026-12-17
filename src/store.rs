@@ -10,6 +10,7 @@ pub struct NewClip {
 }
 
 /// 一条历史记录
+#[derive(Debug, Clone)]
 pub struct ClipItem {
     pub id: i64,
     pub ts: i64,
@@ -17,6 +18,7 @@ pub struct ClipItem {
     pub text: Option<String>,
     pub html: Option<String>,
     pub image_png: Option<Vec<u8>>,
+    pub pinned: bool,
 }
 
 pub struct Store {
@@ -26,6 +28,15 @@ pub struct Store {
 impl Store {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let conn = rusqlite::Connection::open(path)?;
+        Self::migrate(&conn)?;
+        Ok(Self { conn })
+    }
+
+    /// 建表并把 v1 数据库原地升级到带置顶字段的 v2。
+    ///
+    /// 旧版本没有迁移记录，所以这里以 `PRAGMA table_info` 的真实列作为依据，
+    /// 而不是只相信 `user_version`；升级只加列，不动已有历史。
+    fn migrate(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS items (
@@ -34,10 +45,30 @@ impl Store {
                  hash INTEGER NOT NULL,
                  text TEXT,
                  html TEXT,
-                 image BLOB
+                 image BLOB,
+                 pinned INTEGER NOT NULL DEFAULT 0
              );",
         )?;
-        Ok(Self { conn })
+        let has_pinned = {
+            let mut stmt = conn.prepare("PRAGMA table_info(items)")?;
+            let columns = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let mut found = false;
+            for column in columns {
+                if column? == "pinned" {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+        if !has_pinned {
+            conn.execute(
+                "ALTER TABLE items ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        conn.execute_batch("PRAGMA user_version = 2;")?;
+        Ok(())
     }
 
     /// 按 hash 去重插入：已有→更新 ts 返回该条；与最新同 hash→None；否则插入返回 Some
@@ -51,11 +82,11 @@ impl Store {
             )
             .ok();
         if let Some(id) = existing {
-            let newest: i64 = self.conn.query_row(
-                "SELECT ts FROM items ORDER BY ts DESC LIMIT 1",
-                [],
-                |r| r.get(0),
-            )?;
+            let newest: i64 =
+                self.conn
+                    .query_row("SELECT ts FROM items ORDER BY ts DESC LIMIT 1", [], |r| {
+                        r.get(0)
+                    })?;
             if newest == n.ts {
                 return Ok(None);
             }
@@ -72,7 +103,7 @@ impl Store {
 
     fn by_id(&self, id: i64) -> rusqlite::Result<ClipItem> {
         self.conn.query_row(
-            "SELECT id, ts, hash, text, html, image FROM items WHERE id = ?1",
+            "SELECT id, ts, hash, text, html, image, pinned FROM items WHERE id = ?1",
             [id],
             row_to_item,
         )
@@ -80,18 +111,36 @@ impl Store {
 
     pub fn recent(&self, limit: i64) -> rusqlite::Result<Vec<ClipItem>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, ts, hash, text, html, image FROM items ORDER BY ts DESC LIMIT ?1",
+            "SELECT id, ts, hash, text, html, image, pinned FROM items ORDER BY ts DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map([limit], row_to_item)?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        rows.collect::<Result<_, _>>()
     }
 
     pub fn older_than(&self, ts: i64, limit: i64) -> rusqlite::Result<Vec<ClipItem>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, ts, hash, text, html, image FROM items WHERE ts < ?1 ORDER BY ts DESC LIMIT ?2",
+            "SELECT id, ts, hash, text, html, image, pinned FROM items WHERE ts < ?1 ORDER BY ts DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map([ts, limit], row_to_item)?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        rows.collect::<Result<_, _>>()
+    }
+
+    /// 置顶/取消置顶。id 不存在时返回 `None`。
+    pub fn set_pinned(&self, id: i64, pinned: bool) -> rusqlite::Result<Option<ClipItem>> {
+        let changed = self.conn.execute(
+            "UPDATE items SET pinned = ?1 WHERE id = ?2",
+            rusqlite::params![pinned, id],
+        )?;
+        if changed == 0 {
+            Ok(None)
+        } else {
+            Ok(Some(self.by_id(id)?))
+        }
+    }
+
+    /// 删除单条历史。返回是否真的删掉了一行。
+    pub fn delete(&self, id: i64) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute("DELETE FROM items WHERE id = ?1", [id])? > 0)
     }
 
     pub fn clear(&self) -> rusqlite::Result<usize> {
@@ -107,6 +156,7 @@ fn row_to_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<ClipItem> {
         text: r.get(3)?,
         html: r.get(4)?,
         image_png: r.get(5)?,
+        pinned: r.get::<_, i64>(6)? != 0,
     })
 }
 
@@ -181,5 +231,68 @@ mod tests {
         s.upsert(&clip(1, "a")).unwrap();
         assert_eq!(s.clear().unwrap(), 1);
         assert!(s.recent(10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn pin_is_persisted_and_unknown_id_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pins.db");
+        let item_id = {
+            let s = Store::open(&path).unwrap();
+            let item = s.upsert(&clip(1, "pin me")).unwrap().unwrap();
+            assert!(!item.pinned);
+            let pinned = s.set_pinned(item.id, true).unwrap().unwrap();
+            assert!(pinned.pinned);
+            assert!(s.recent(10).unwrap()[0].pinned);
+            assert!(s.set_pinned(99_999, true).unwrap().is_none());
+            item.id
+        };
+        let reopened = Store::open(&path).unwrap();
+        let items = reopened.recent(10).unwrap();
+        assert_eq!(items.len(), 1);
+        assert!(items[0].pinned);
+        assert_eq!(items[0].id, item_id);
+        let unpinned = reopened.set_pinned(item_id, false).unwrap().unwrap();
+        assert!(!unpinned.pinned);
+    }
+
+    #[test]
+    fn delete_removes_only_requested_row() {
+        let (_d, s) = open();
+        let a = s.upsert(&clip(1, "a")).unwrap().unwrap();
+        let b = s.upsert(&clip(2, "b")).unwrap().unwrap();
+        assert!(s.delete(a.id).unwrap());
+        assert!(!s.delete(a.id).unwrap());
+        let items = s.recent(10).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, b.id);
+    }
+
+    #[test]
+    fn open_migrates_v1_table_without_losing_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy.db");
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE items (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     ts INTEGER NOT NULL,
+                     hash INTEGER NOT NULL,
+                     text TEXT,
+                     html TEXT,
+                     image BLOB
+                 );
+                 INSERT INTO items (ts, hash, text) VALUES (1234, 99, 'legacy note');",
+            )
+            .unwrap();
+        }
+        let s = Store::open(&path).unwrap();
+        let items = s.recent(10).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text.as_deref(), Some("legacy note"));
+        assert!(!items[0].pinned);
+        let pinned = s.set_pinned(items[0].id, true).unwrap().unwrap();
+        assert!(pinned.pinned);
     }
 }

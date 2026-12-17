@@ -168,7 +168,11 @@ pub fn classify(last_hash: Option<u64>, s: &Sampled) -> Option<NewClip> {
 
 fn sample(cb: &mut arboard::Clipboard) -> Option<Sampled> {
     match cb.get().text() {
-        Ok(text) => Some(Sampled { text: Some(text), html: cb.get().html().ok(), image: None }),
+        Ok(text) => Some(Sampled {
+            text: Some(text),
+            html: cb.get().html().ok(),
+            image: None,
+        }),
         Err(arboard::Error::ContentNotAvailable) => match cb.get().image() {
             Ok(img) => Some(Sampled {
                 text: None,
@@ -181,7 +185,9 @@ fn sample(cb: &mut arboard::Clipboard) -> Option<Sampled> {
     }
 }
 
-pub fn spawn_poller(pause: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::sync::mpsc::Receiver<NewClip> {
+pub fn spawn_poller(
+    pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::sync::mpsc::Receiver<NewClip> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut cb = loop {
@@ -239,9 +245,21 @@ mod tests {
 
     #[test]
     fn content_hash_stable_and_distinct_per_primary_format() {
-        let t = Sampled { text: Some("hi".into()), html: None, image: None };
-        let h = Sampled { text: None, html: Some("<b>hi</b>".into()), image: None };
-        let i = Sampled { text: None, html: None, image: Some((1, 1, vec![1, 2, 3, 4])) };
+        let t = Sampled {
+            text: Some("hi".into()),
+            html: None,
+            image: None,
+        };
+        let h = Sampled {
+            text: None,
+            html: Some("<b>hi</b>".into()),
+            image: None,
+        };
+        let i = Sampled {
+            text: None,
+            html: None,
+            image: Some((1, 1, vec![1, 2, 3, 4])),
+        };
         assert_eq!(content_hash(&t), content_hash(&t));
         assert_ne!(content_hash(&t), content_hash(&h));
         assert_ne!(content_hash(&t), content_hash(&i));
@@ -273,16 +291,28 @@ mod tests {
                 (seed >> 24) as u8
             })
             .collect();
-        let big = Sampled { text: None, html: None, image: Some((1700, 1700, data)) };
+        let big = Sampled {
+            text: None,
+            html: None,
+            image: Some((1700, 1700, data)),
+        };
         // spec：超 10MB 跳过不存 —— 纯图片超限 => 整条 None
         assert!(classify(None, &big).is_none());
         // 带文本的超限图片 => 保留文本部分，图片丢弃
-        let mixed = Sampled { text: Some("note".into()), html: None, image: big.image };
+        let mixed = Sampled {
+            text: Some("note".into()),
+            html: None,
+            image: big.image,
+        };
         let nc = classify(None, &mixed).unwrap();
         assert!(nc.image_png.is_none());
         assert_eq!(nc.text.as_deref(), Some("note"));
         // 小图正常入库
-        let small = Sampled { text: None, html: None, image: Some((2, 2, vec![1; 16])) };
+        let small = Sampled {
+            text: None,
+            html: None,
+            image: Some((2, 2, vec![1; 16])),
+        };
         assert!(classify(None, &small).unwrap().image_png.is_some());
     }
 
@@ -295,6 +325,7 @@ mod tests {
             text: None,
             html: Some("<b>hi</b> world".into()),
             image_png: None,
+            pinned: false,
         };
         assert_eq!(preview_text(&item), "hi world");
     }
