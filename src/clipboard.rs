@@ -272,17 +272,3 @@ mod tests {
         assert_eq!(preview_text(&item), "hi world");
     }
 }
-
-#[cfg(test)]
-mod probe2 {
-    #[test]
-    fn probe2_png_size() {
-        let mut seed = 0x1234_5678u32;
-        let data: Vec<u8> = (0..1700 * 1700 * 4)
-            .map(|_| { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); (seed >> 24) as u8 })
-            .collect();
-        eprintln!("PROBE2 raw={} uniq_sample={:02X?}", data.len(), &data[..16]);
-        let png = super::encode_png(1700, 1700, &data).unwrap();
-        eprintln!("PROBE2 png len = {}", png.len());
-    }
-}
