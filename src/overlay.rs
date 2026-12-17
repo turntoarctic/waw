@@ -12,14 +12,16 @@ use crate::paste::{self, PasteState};
 use crate::platform;
 use crate::store::Store;
 
-/// 主显示器最底部居中的悬浮窗口：宽度按屏幕自适应，底边贴齐屏幕底部。
+/// 主显示器底部居中的悬浮窗口：宽度按屏幕自适应，底边距离屏幕底部 10px。
 /// 生产窗口使用 `WindowKind::PopUp`（Windows 上带 `WS_EX_TOPMOST`），
 /// 所以即使覆盖任务栏区域也保持最高层级。
 pub fn overlay_bounds(display: Bounds<Pixels>) -> Bounds<Pixels> {
     let width = paste::layout::overlay_width_for_screen(display.size.width.as_f32());
     let height = paste::layout::PANEL_HEIGHT;
     let x = display.origin.x.as_f32() + (display.size.width.as_f32() - width) / 2.;
-    let y = (display.origin.y.as_f32() + display.size.height.as_f32() - height)
+    let y = (display.origin.y.as_f32() + display.size.height.as_f32()
+        - height
+        - paste::layout::PANEL_BOTTOM_MARGIN)
         .max(display.origin.y.as_f32());
     Bounds {
         origin: point(px(x.round()), px(y.round())),
@@ -151,9 +153,9 @@ mod tests {
         assert_eq!(wide.size.width, px(1408.));
         assert_eq!(wide.size.height, px(300.));
         assert_eq!(wide.origin.x, px(16.));
-        assert_eq!(wide.origin.y, px(600.));
+        assert_eq!(wide.origin.y, px(590.));
         assert_eq!(
-            wide.origin.y + wide.size.height,
+            wide.origin.y + wide.size.height + px(paste::layout::PANEL_BOTTOM_MARGIN),
             display.origin.y + display.size.height
         );
 

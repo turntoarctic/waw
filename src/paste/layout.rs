@@ -4,6 +4,7 @@
 pub const PANEL_WIDTH_RATIO: f32 = 0.98;
 pub const PANEL_MIN_WIDTH: f32 = 860.;
 pub const PANEL_SIDE_MARGIN: f32 = 16.;
+pub const PANEL_BOTTOM_MARGIN: f32 = 10.;
 pub const PANEL_RADIUS: f32 = 24.;
 
 pub const CONTENT_PADDING_X: f32 = 16.;
