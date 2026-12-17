@@ -70,15 +70,15 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
             .flex_shrink_0()
             .rounded(px(10.))
             .overflow_hidden()
-            .bg(rgba(0x2A2A2EFF))
+            .bg(rgba(0xFFFFFFFF))
             .p_2()
             .text_size(px(12.))
-            .text_color(rgba(0xEEEEFFFF))
+            .text_color(rgba(0x1A1A1AFF))
             .cursor_pointer();
         if is_sel {
             card = card.border_2().border_color(accent);
         } else {
-            card = card.border_1().border_color(rgba(0x44444466));
+            card = card.border_1().border_color(rgba(0x00000022));
         }
         if let Some(png) = &item.image_png {
             let hash = item.hash;
@@ -94,7 +94,7 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
             let text = preview_text(item);
             let mut inner = div().h_full().overflow_hidden();
             if text.starts_with("http://") || text.starts_with("https://") {
-                inner = inner.text_color(rgba(0x6CB6FFFF)).truncate();
+                inner = inner.text_color(rgba(0x2563EBFF)).truncate();
             }
             card = card.child(inner.child(text));
         }
@@ -117,7 +117,7 @@ pub fn render(root: &mut OverlayRoot, _window: &mut Window, cx: &mut Context<Ove
         .items_center()
         .gap_2()
         .p_2()
-        .bg(rgba(0x1E1E20E6)) // 深色 85% 不透明
+        .bg(rgba(0xFFFFFFE8)) // 亮色 91% 不透明
         .child(row)
         .child(search)
         .on_key_down(cx.listener(|root, ev: &KeyDownEvent, window, cx| {

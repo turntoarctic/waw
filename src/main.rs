@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::TitleBar;
+use gpui_kit::component::{ActiveTheme, Theme, ThemeMode, TitleBar};
 use gpui_kit::{
-    div, px, rgba, AppContext, Context, IntoElement, InteractiveElement, ParentElement, Pixels,
-    Render, Styled, Window,
+    div, hsla, px, rgba, AppContext, Context, Hsla, IntoElement, InteractiveElement, ParentElement,
+    Pixels, Render, Styled, Window,
 };
 
 use crate::overlay::{overlay_state, Overlay};
@@ -34,23 +34,16 @@ impl Toolbox {
     }
 }
 
-fn tool_card(name: &str, status: &str, enabled: bool) -> impl IntoElement + use<> {
+fn tool_card(name: &str, status: &str, bg: Hsla, fg: Hsla) -> impl IntoElement + use<> {
     div()
         .flex()
         .flex_col()
         .gap_1()
+        .w(px(150.))
         .p_3()
         .rounded(px(10.))
-        .bg(if enabled {
-            rgba(0x2A2A2EFF)
-        } else {
-            rgba(0x222226CC)
-        })
-        .text_color(if enabled {
-            rgba(0xEEEEFFFF)
-        } else {
-            rgba(0x888888FF)
-        })
+        .bg(bg)
+        .text_color(fg)
         .child(Label::new(name.to_string()))
         .child(Label::new(status.to_string()))
 }
@@ -58,11 +51,13 @@ fn tool_card(name: &str, status: &str, enabled: bool) -> impl IntoElement + use<
 impl Render for Toolbox {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let monitoring = self.monitoring();
+        let c = cx.theme().colors;
         div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgba(0x1B1B1EFF))
+            .bg(c.background)
+            .text_color(c.foreground)
             .child(TitleBar::new().child(Label::new("工具箱")))
             .child(
                 div()
@@ -81,7 +76,8 @@ impl Render for Toolbox {
                                     tool_card(
                                         "剪贴板",
                                         if monitoring { "监听中" } else { "已暂停" },
-                                        true,
+                                        c.secondary,
+                                        c.foreground,
                                     ),
                                 )
                                 .child(
@@ -98,9 +94,24 @@ impl Render for Toolbox {
                             .flex()
                             .flex_row()
                             .gap_3()
-                            .child(tool_card("截图", "开发中", false))
-                            .child(tool_card("OCR", "开发中", false))
-                            .child(tool_card("密码管理", "开发中", false)),
+                            .child(tool_card(
+                                "截图",
+                                "开发中",
+                                hsla(0., 0., 0.93, 0.7),
+                                hsla(0., 0., 0.55, 1.),
+                            ))
+                            .child(tool_card(
+                                "OCR",
+                                "开发中",
+                                hsla(0., 0., 0.93, 0.7),
+                                hsla(0., 0., 0.55, 1.),
+                            ))
+                            .child(tool_card(
+                                "密码管理",
+                                "开发中",
+                                hsla(0., 0., 0.93, 0.7),
+                                hsla(0., 0., 0.55, 1.),
+                            )),
                     )
                     // 剪贴板设置
                     .child(Label::new("剪贴板设置"))
@@ -140,6 +151,8 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            // 整体亮色主题（用户指定）
+            Theme::change(ThemeMode::Light, None, cx);
             // 窗口闭包与事件桥各持一份（move 闭包会移走原值）
             let store_w = store.clone();
             let pause_w = pause.clone();
