@@ -67,8 +67,8 @@ pub fn secondary_button(
         .text_size(px(12.5))
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .hover(|style| style.bg(rgba(0x333A4BFF)).border_color(rgba(0xFFFFFF3D)))
-        .active(|style| style.bg(rgba(0x232836FF)))
+        .hover(|style| style.bg(rgba(0xEFE4D2FF)).border_color(rgba(0x3C302050)))
+        .active(|style| style.bg(rgba(0xD8C9B3FF)))
         .child(icon(icon_name, 14.))
         .child(label.into())
 }

@@ -12,12 +12,18 @@ use crate::paste::{self, PasteState};
 use crate::platform;
 use crate::store::Store;
 
-/// 窗口贴齐主显示器宽度与顶部边缘，不设透明外边距。
-pub fn overlay_bounds(display: Bounds<Pixels>) -> Bounds<Pixels> {
+/// 主显示器底部居中的悬浮窗口（参考 Paste 的底部 bar）：
+/// 宽度按屏幕自适应，水平居中；垂直方向贴近工作区底部，不盖住任务栏。
+pub fn overlay_bounds(display: Bounds<Pixels>, visible: Bounds<Pixels>) -> Bounds<Pixels> {
     let width = paste::layout::overlay_width_for_screen(display.size.width.as_f32());
+    let height = paste::layout::PANEL_HEIGHT;
+    let x = display.origin.x.as_f32() + (display.size.width.as_f32() - width) / 2.;
+    let visible_bottom = visible.origin.y.as_f32() + visible.size.height.as_f32();
+    let y = (visible_bottom - height - paste::layout::PANEL_BOTTOM_MARGIN)
+        .max(visible.origin.y.as_f32());
     Bounds {
-        origin: point(display.origin.x, display.origin.y),
-        size: size(px(width), px(paste::layout::OVERLAY_HEIGHT)),
+        origin: point(px(x.round()), px(y.round())),
+        size: size(px(width), px(height)),
     }
 }
 
@@ -63,15 +69,18 @@ pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     }
 }
 
-/// 唤出：窗口铺满主显示器宽度并贴顶显示；期间 opening=true 防重入。
+/// 唤出：在主显示器底部居中显示悬浮面板；期间 opening=true 防重入。
 pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
-    let display_bounds = cx
-        .primary_display()
-        .map(|display| display.bounds())
-        .unwrap_or_else(|| Bounds {
-            origin: point(px(0.), px(0.)),
-            size: size(px(1440.), px(900.)),
-        });
+    let (display_bounds, visible_bounds) = match cx.primary_display() {
+        Some(display) => (display.bounds(), display.visible_bounds()),
+        None => {
+            let fallback = Bounds {
+                origin: point(px(0.), px(0.)),
+                size: size(px(1440.), px(900.)),
+            };
+            (fallback, fallback)
+        }
+    };
     // 先在 overlay 锁外读库，避免和后台轮询/粘贴动作的锁顺序互相等待。
     let store = o.lock().unwrap().store.clone();
     let items = store
@@ -79,7 +88,7 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
         .unwrap()
         .recent(paste::layout::PAGE_SIZE as i64)
         .unwrap_or_default();
-    let rect = overlay_bounds(display_bounds);
+    let rect = overlay_bounds(display_bounds, visible_bounds);
 
     let mut state = o.lock().unwrap();
     if state.window.is_some() || state.opening {
@@ -136,31 +145,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overlay_bounds_fills_screen_width_without_outer_gap() {
+    fn overlay_bounds_is_bottom_centered_above_taskbar() {
         let display = Bounds {
             origin: point(px(0.), px(0.)),
             size: size(px(1440.), px(900.)),
         };
-        let wide = overlay_bounds(display);
-        assert_eq!(wide.size.width, px(1440.));
-        assert_eq!(wide.size.height, px(paste::layout::OVERLAY_HEIGHT));
-        assert_eq!(wide.origin.x, px(0.));
-        assert_eq!(wide.origin.y, px(0.));
+        let wide = overlay_bounds(display, display);
+        assert_eq!(wide.size.width, px(1152.));
+        assert_eq!(wide.size.height, px(paste::layout::PANEL_HEIGHT));
+        assert_eq!(wide.origin.x, px(144.));
+        assert_eq!(wide.origin.y, px(470.));
 
-        // 不同宽度屏幕都直接铺满。
+        // 任务栏占用高度后，悬浮面板再向上移动。
+        let visible = Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(1440.), px(850.)),
+        };
+        assert_eq!(overlay_bounds(display, visible).origin.y, px(420.));
+
+        // 小屏宽度受屏幕限制，仍保持 16px 边距和居中。
         let small = Bounds {
             origin: point(px(0.), px(0.)),
             size: size(px(800.), px(600.)),
         };
-        let narrow = overlay_bounds(small);
-        assert_eq!(narrow.size.width, px(800.));
-        assert_eq!(narrow.origin.x, px(0.));
+        let narrow = overlay_bounds(small, small);
+        assert_eq!(narrow.size.width, px(768.));
+        assert_eq!(narrow.origin.x, px(16.));
 
-        // 极端小屏不能算出负宽度。
+        // 极端小屏不能让 y 变成负数。
         let tiny = Bounds {
             origin: point(px(0.), px(0.)),
             size: size(px(300.), px(200.)),
         };
-        assert_eq!(overlay_bounds(tiny).size.width, px(300.));
+        let t = overlay_bounds(tiny, tiny);
+        assert_eq!(t.size.width, px(300.));
+        assert_eq!(t.origin.y, px(0.));
     }
 }

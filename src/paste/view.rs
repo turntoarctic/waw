@@ -14,7 +14,8 @@ use super::actions::{self, NextCategory, PreviousCategory};
 use super::components::clip_card::{self, CardModel};
 use super::components::{empty_state, footer, header, toast};
 use super::layout::{
-    CARD_GAP, COMPACT_BELOW_WIDTH, CONTENT_HEIGHT, CONTENT_PADDING_X, PANEL_HEIGHT,
+    CARD_GAP, COMPACT_BELOW_WIDTH, CONTENT_HEIGHT, CONTENT_PADDING_X, CONTENT_PADDING_Y,
+    PANEL_RADIUS,
 };
 use super::model::{ClipKind, Filter, PasteState, current_time_ms, format_age, kind_of};
 use crate::ui::theme::*;
@@ -22,9 +23,7 @@ use crate::ui::theme::*;
 struct ViewSnapshot {
     query: String,
     filter: Filter,
-    counts: [(Filter, usize); 5],
     total_items: usize,
-    has_more: bool,
     visible_len: usize,
     position: Option<usize>,
     cards: Vec<CardModel>,
@@ -47,28 +46,29 @@ fn snapshot(root: &PasteRoot) -> ViewSnapshot {
         let item = &paste.items[absolute];
         let kind = kind_of(item);
         let preview = paste.preview_of(item);
+        let char_count = preview.chars().count();
         let thumb = if kind == ClipKind::Image {
             paste.thumbs.ensure(item)
         } else {
             None
         };
-        let detail = if kind == ClipKind::Image {
-            thumb
+        let detail = match kind {
+            ClipKind::Image => thumb
                 .as_ref()
                 .map(|thumb| format!("{}×{}", thumb.width, thumb.height))
-                .map(Into::into)
-        } else {
-            None
+                .map(Into::into),
+            ClipKind::Text | ClipKind::RichText => Some(format!("{char_count} 字符").into()),
+            ClipKind::Link => None,
         };
         cards.push(CardModel {
             id: item.id,
+            variant: ordinal as u64,
             preview,
             kind,
             pinned: item.pinned,
             age: format_age(item.ts, now).into(),
             detail,
             thumb,
-            ordinal: (ordinal < 9).then_some(ordinal + 1),
             selected: ordinal == paste.selected,
         });
     }
@@ -76,9 +76,7 @@ fn snapshot(root: &PasteRoot) -> ViewSnapshot {
     ViewSnapshot {
         query: paste.query.clone(),
         filter: paste.filter,
-        counts: paste.counts(),
         total_items: paste.items.len(),
-        has_more: paste.has_more,
         visible_len: visible.len(),
         position: (!visible.is_empty()).then_some(paste.selected + 1),
         cards,
@@ -99,12 +97,8 @@ pub fn render(
         window,
         cx,
         header::HeaderProps {
-            total_items: snap.total_items,
-            has_more: snap.has_more,
             filter: snap.filter,
-            counts: snap.counts,
             query: &snap.query,
-            compact,
         },
     );
 
@@ -147,7 +141,7 @@ pub fn render(
             .flex_row()
             .items_center()
             .px(px(CONTENT_PADDING_X))
-            .py(px(8.))
+            .py(px(CONTENT_PADDING_Y))
             .child(rail)
     };
 
@@ -158,37 +152,14 @@ pub fn render(
 
     let mut panel = div()
         .relative()
-        .w_full()
-        .h(px(PANEL_HEIGHT))
+        .size_full()
         .flex()
         .flex_col()
+        .rounded(px(PANEL_RADIUS))
         .overflow_hidden()
         .border_1()
-        .border_color(rgba(BORDER))
-        .bg(rgba(PANEL));
-
-    // 两团极淡的色光只负责让深色面板有层次，不承载信息，也不可交互。
-    panel = panel
-        .child(
-            div()
-                .absolute()
-                .top(px(-180.))
-                .left(px(-80.))
-                .w(px(540.))
-                .h(px(300.))
-                .rounded_full()
-                .bg(gradient(132., 0x8B7CFF28, 0x8B7CFF00)),
-        )
-        .child(
-            div()
-                .absolute()
-                .bottom(px(-200.))
-                .right(px(20.))
-                .w(px(520.))
-                .h(px(320.))
-                .rounded_full()
-                .bg(gradient(310., 0x5C8FFF22, 0x5C8FFF00)),
-        )
+        .border_color(rgba(PANEL_BORDER))
+        .bg(rgba(PANEL))
         .child(header)
         .child(content)
         .child(footer);
@@ -200,8 +171,8 @@ pub fn render(
     div()
         .size_full()
         .flex()
-        .justify_center()
-        .items_start()
+        .flex_col()
+        .track_focus(&root.focus_handle)
         .child(panel)
         .key_context("PastePanel")
         .on_action(
@@ -217,13 +188,13 @@ pub fn render(
         .capture_key_down(cx.listener(actions::handle_key_down))
         .with_animation(
             "clipboard-panel-in",
-            Animation::new(Duration::from_millis(180))
+            Animation::new(Duration::from_millis(190))
                 .with_easing(cubic_bezier(0.16, 1.0, 0.3, 1.0)),
             move |element, delta| {
                 element
                     .opacity(delta)
                     .relative()
-                    .top(px(-14. * (1. - delta)))
+                    .top(px(18. * (1. - delta)))
             },
         )
 }

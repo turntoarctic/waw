@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{Context, KeyDownEvent, Window};
+use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
 use super::layout::PAGE_SIZE;
 use super::model::Filter;
@@ -29,6 +29,34 @@ pub fn cycle_filter(root: &mut PasteRoot, forward: bool, cx: &mut Context<PasteR
     select_filter(root, next, cx);
 }
 
+pub fn focus_search(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
+    root.search.update(cx, |state, cx| state.focus(window, cx));
+    cx.notify();
+}
+
+pub fn focus_root(root: &PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
+    window.focus(&root.focus_handle, cx);
+    cx.notify();
+}
+
+/// 搜索未展开时直接输入一个字符：展开搜索框并把它作为第一个查询字符。
+pub fn open_search_with_char(
+    root: &mut PasteRoot,
+    ch: &str,
+    window: &mut Window,
+    cx: &mut Context<PasteRoot>,
+) {
+    let query = ch.to_string();
+    root.overlay.lock().unwrap().paste.set_query(query.clone());
+    root.search.update(cx, |state, cx| {
+        state.set_value(query, window, cx);
+        state.focus(window, cx);
+    });
+    root.scroll.scroll_to_item(0);
+    root.clear_toast();
+    cx.notify();
+}
+
 /// 根节点 capture 键盘处理。搜索框输入只收到没被这里消费的按键。
 pub fn handle_key_down(
     root: &mut PasteRoot,
@@ -40,6 +68,25 @@ pub fn handle_key_down(
     let mods = ev.keystroke.modifiers;
     let command = mods.control || mods.platform;
     let navigation_mods = mods.control || mods.alt || mods.platform || mods.function;
+    let search_focused = root.search.focus_handle(cx).is_focused(window);
+
+    // 初始状态焦点在面板根节点上，直接输入任意可见字符会展开搜索框并开始搜索。
+    if !search_focused
+        && !ev.is_held
+        && !mods.control
+        && !mods.alt
+        && !mods.platform
+        && !mods.function
+        && let Some(text) = ev
+            .keystroke
+            .key_char
+            .as_deref()
+            .filter(|text| !text.is_empty() && !text.chars().any(char::is_control))
+    {
+        open_search_with_char(root, text, window, cx);
+        cx.stop_propagation();
+        return;
+    }
 
     // Ctrl+← / Ctrl+→ 在全部、文本、链接、图片、收藏之间循环切换。
     if mods.control
@@ -61,6 +108,9 @@ pub fn handle_key_down(
                 let has_query = !root.overlay.lock().unwrap().paste.query.is_empty();
                 if has_query {
                     clear_search(root, window, cx);
+                } else if search_focused {
+                    // 搜索已展开且没有查询词：先收起搜索，第二次 Esc 才关窗。
+                    focus_root(root, window, cx);
                 } else {
                     overlay::close(&root.overlay, cx);
                 }

@@ -17,7 +17,6 @@
 - 热键 Alt+V = 剪贴板快捷条；单条历史 >10MB（PNG 编码后）跳过；DB 永久保留；面板先显最近 100 条，左滚按需加载
 - Paste UI 数值：条高 140px、卡片 150×110、圆角 10px、间距 10px、出现动效滑下+淡入 ~150ms、背景深色 85% 不透明
 - 非目标（禁止顺手实现）：收藏/置顶、按类型筛选、云同步、Boards、开机自启、更多设置项、OCR/密码实装
-- 提交信息结尾加 `Co-Authored-By: Claude Code <noreply@anthropic.com>`
 
 ## Review Focus
 
@@ -59,8 +58,7 @@ Expected: 零错误。`cargo run` 弹出 720×480 普通窗口（人工确认后
 
 ```bash
 git add -A && git commit -m "feat: gpui app skeleton with toolbox window
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"
+"
 ```
 
 ### Task 2: 数据模型与 SQLite 存储层
@@ -96,8 +94,7 @@ Expected: PASS。
 
 ```bash
 git add -A && git commit -m "feat: clip data model + sqlite store with dedupe
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"
+"
 ```
 
 ### Task 3: 剪贴板类型归一与轮询线程
@@ -121,8 +118,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - [ ] **Step 3: 实现**（纯函数 + spawn_poller：`Clipboard::new()` 失败则线程 sleep 1s 重试；循环里所有 `get()` 包 `match Err(_) => continue`）
 - [ ] **Step 4:** `cargo test` 全绿。
 - [ ] **Step 5: Commit** `git add -A && git commit -m "feat: clipboard capture pipeline (poll thread + classify)
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"`
+"`
 
 ### Task 4: 平台辅助层（焦点恢复 + 多格式写剪贴板）
 
@@ -158,8 +154,7 @@ macOS：objc2/objc2-app-kit 做 `NSWorkspace.frontmostApplication` 记录 + `act
 - [ ] **Step 3: 实现**（windows 部分：Cargo.toml `cargo add windows --features Win32_Foundation,Win32_UI_WindowsAndMessaging,Win32_System_DataExchange,Win32_System_Memory,Win32_System_Ole`；capture_focus 在热键回调线程调用即可）
 - [ ] **Step 4:** `cargo test platform` PASS + `cargo build` 通过（mac 分支不参与 win 构建）。
 - [ ] **Step 5: Commit** `git add -A && git commit -m "feat: platform helpers (focus restore, multi-format clipboard write)
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"`
+"`
 
 ### Task 5: 快捷条宿主窗口（多工具框架）
 
@@ -182,8 +177,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"`
 - [ ] **Step 3: 实现**（几何纯函数 + open/close/toggle；OverlayRoot 先渲染占位 div 全条背景，Task 6 接内容）
 - [ ] **Step 4:** `cargo test` 全绿；`cargo build` 通过。
 - [ ] **Step 5: Commit** `git add -A && git commit -m "feat: overlay host window (multi-tool shell, close/reopen lifecycle)
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"`
+"`
 
 ### Task 6: 剪贴板 Paste 条视图 + 回车粘贴
 
@@ -204,8 +198,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"`
 - [ ] **Step 3: 实现**（图片缩略图：`thumbs` 未命中时 `image::load_from_memory(png)`→`resize(300,300,FilterType::CatmullRom)`→`RenderImage::new(vec![Frame::new(rgba)])` 存缓存；`img().source(ImageSource::Render(arc))` 渲染）
 - [ ] **Step 4:** `cargo test` 全绿 + `cargo build`。
 - [ ] **Step 5: Commit** `git add -A && git commit -m "feat: paste bar UI + enter-to-paste with focus restore
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"`
+"`
 
 ### Task 7: 工具箱主窗口（工具列表 + 剪贴板设置）
 
@@ -220,8 +213,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"`
 - [ ] **Step 1: 实现**（UI 无自动化测试；逻辑都是既有方法调用）
 - [ ] **Step 2:** `cargo build` + 冒烟：点开关（轮询停/续由 Task 8 验证）、点清空（历史清空）
 - [ ] **Step 3: Commit** `git add -A && git commit -m "feat: toolbox window (tool cards, clipboard settings)
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"`
+"`
 
 ### Task 8: 装配——托盘、热键、事件桥、端到端验收
 
@@ -236,5 +228,4 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"`
 - [ ] **Step 2:** `cargo test` 全绿 + `cargo build` 零警告级错误
 - [ ] **Step 3: 端到端人工验收清单**（`cargo run` 逐条验证）：复制文本→Alt+V 弹条、卡片新→旧；复制浏览器富文本→一条记录、贴回记事本有纯文本、贴回浏览器有格式；Win+Shift+S 截图→图片卡片缩略图；←/→/数字键/搜索过滤；Enter 贴回原窗口（焦点恢复）；Esc/点条外关闭；重复复制同内容不新增；关工具箱窗口应用不退、托盘"打开工具箱"唤回；暂停开关停轮询（复制不进历史，热键仍能看旧历史）；清空历史生效；重启应用历史还在；托盘退出干净。
 - [ ] **Step 4: Commit** `git add -A && git commit -m "feat: tray, hotkey, event bridge; e2e verification
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>"`
+"`

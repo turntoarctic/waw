@@ -321,6 +321,7 @@ impl PasteState {
         self.has_more = false;
     }
 
+    #[cfg(test)]
     pub fn counts(&self) -> [(Filter, usize); 5] {
         Filter::ALL.map(|filter| {
             let count = self

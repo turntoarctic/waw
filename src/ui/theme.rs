@@ -1,6 +1,6 @@
-//! 剪贴板面板的专用深色视觉令牌。
+//! 剪贴板面板的暖色浅色主题令牌（参考 Paste 的奶油色悬浮面板）。
 //!
-//! 工具箱仍使用 gpui-kit 的亮色主题；只有悬浮的剪贴板窗口有自己的深色外观，
+//! 工具箱仍使用 gpui-kit 的亮色主题；只有悬浮的剪贴板窗口有自己的暖色外观，
 //! 因此这里不修改全局主题，只集中管理该窗口的配色。
 
 use gpui_kit::component::Theme;
@@ -8,88 +8,111 @@ use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 
 use crate::paste::ClipKind;
 
-pub const PANEL: u32 = 0x14161FF7;
-pub const SURFACE_3: u32 = 0x292F3EFF;
-pub const SEARCH_BG: u32 = 0x1C202BFF;
-pub const IMAGE_WELL: u32 = 0x0F1118FF;
+pub const PANEL: u32 = 0xF3E8D7FF;
+pub const PANEL_BORDER: u32 = 0xFFFFFFB3;
+pub const SURFACE_3: u32 = 0xE6DAC7FF;
+pub const SEARCH_BG: u32 = 0xE3D6C2FF;
+pub const ACTIVE_PILL_BG: u32 = 0xD9CCB7FF;
+pub const CARD_BODY: u32 = 0xFFFDF9FF;
 
-pub const TEXT_PRIMARY: u32 = 0xF4F5F8FF;
-pub const TEXT_SECONDARY: u32 = 0xC7CCDAFF;
-pub const TEXT_MUTED: u32 = 0x989EB2FF;
-pub const TEXT_FAINT: u32 = 0x6F758BFF;
+pub const TEXT_PRIMARY: u32 = 0x2B2620FF;
+pub const TEXT_SECONDARY: u32 = 0x5D5246FF;
+pub const TEXT_MUTED: u32 = 0x877968FF;
+pub const TEXT_FAINT: u32 = 0xA29380FF;
 
-pub const BORDER: u32 = 0xFFFFFF17;
-pub const BORDER_STRONG: u32 = 0xFFFFFF2B;
-pub const BORDER_SOFT: u32 = 0xFFFFFF0C;
-pub const HOVER: u32 = 0xFFFFFF0C;
+pub const BORDER: u32 = 0x3C302020;
+pub const BORDER_STRONG: u32 = 0x3C30203D;
+pub const BORDER_SOFT: u32 = 0x3C302014;
+pub const HOVER: u32 = 0x3C302012;
 
-pub const ACCENT: u32 = 0x8B7CFFFF;
-pub const ACCENT_LIGHT: u32 = 0xC6BFFFFF;
-pub const ACCENT_SOFT: u32 = 0x8B7CFF24;
-pub const ACCENT_BORDER: u32 = 0x9B8EFFB3;
-pub const ACCENT_GLOW: u32 = 0x8B7CFF42;
-pub const SELECTION: u32 = 0x8B7CFF66;
+pub const ACCENT: u32 = 0x168CF0FF;
+pub const ACCENT_LIGHT: u32 = 0x0F78D4FF;
+pub const ACCENT_SOFT: u32 = 0x168CF020;
+pub const ACCENT_BORDER: u32 = 0x168CF0FF;
+pub const ACCENT_GLOW: u32 = 0x168CF040;
+pub const SELECTION: u32 = 0x168CF04D;
 
-pub const AMBER: u32 = 0xFFC66DFF;
-pub const DANGER: u32 = 0xFF8A8AFF;
-pub const DANGER_BG: u32 = 0x2B1B1FF2;
-pub const DANGER_BORDER: u32 = 0xFF8A8A5C;
-pub const SUCCESS: u32 = 0x8CEBC0FF;
-pub const SUCCESS_BG: u32 = 0x12251DF2;
-pub const SUCCESS_BORDER: u32 = 0x6EE7A85C;
+pub const DANGER: u32 = 0xC83745FF;
+pub const DANGER_BG: u32 = 0xFBEDEAFF;
+pub const DANGER_BORDER: u32 = 0xD5535D66;
+pub const SUCCESS: u32 = 0x1F7A4DFF;
+pub const SUCCESS_BG: u32 = 0xE8F5EAFF;
+pub const SUCCESS_BORDER: u32 = 0x3DA16566;
 
-pub const KEYCAP_BG: u32 = 0x252A39FF;
-pub const KEYCAP_BORDER: u32 = 0xFFFFFF1F;
+pub const KEYCAP_BG: u32 = 0xE9DDCAFF;
+pub const KEYCAP_BORDER: u32 = 0x3C302028;
+
+/// 顶部分类标签的彩色圆点：文本绿、链接红、图片橙、收藏蓝、全部棕。
+pub const DOT_TEXT: u32 = 0x45C95AFF;
+pub const DOT_LINK: u32 = 0xF23B55FF;
+pub const DOT_IMAGE: u32 = 0xF39A32FF;
+pub const DOT_PINNED: u32 = 0x1B97F3FF;
+pub const DOT_ALL: u32 = 0x8C7A65FF;
 
 #[derive(Clone, Copy)]
 pub struct KindPalette {
-    pub accent: u32,
-    pub soft: u32,
-    pub card_from: u32,
-    pub card_to: u32,
-    pub selected_from: u32,
-    pub selected_to: u32,
+    pub from: u32,
+    pub to: u32,
 }
 
-pub fn kind_palette(kind: ClipKind) -> KindPalette {
+/// 卡片头部的高饱和渐变色。与视频一致，同一种类型也会根据来源/条目
+/// 出现不同的头部颜色（例如链接卡片有绿、蓝、橙、黑四种变体）。
+pub fn kind_palette(kind: ClipKind, variant: u64) -> KindPalette {
+    let v = variant % 4;
     match kind {
-        ClipKind::Text => KindPalette {
-            accent: 0x7DD3FCFF,
-            soft: 0x7DD3FC1F,
-            card_from: 0x1D2838FF,
-            card_to: 0x181C27FF,
-            selected_from: 0x263953FF,
-            selected_to: 0x1E2535FF,
+        ClipKind::Link => match v {
+            0 => KindPalette {
+                from: 0x49DA66FF,
+                to: 0x27C64AFF,
+            },
+            1 => KindPalette {
+                from: 0x1D9DF7FF,
+                to: 0x0B87E8FF,
+            },
+            2 => KindPalette {
+                from: 0xF4A13CFF,
+                to: 0xED8923FF,
+            },
+            _ => KindPalette {
+                from: 0x35322FFF,
+                to: 0x1E1C1BFF,
+            },
         },
+        ClipKind::Text => {
+            if v == 2 {
+                KindPalette {
+                    from: 0xF5AE4BFF,
+                    to: 0xED922CFF,
+                }
+            } else {
+                KindPalette {
+                    from: 0xF8D547FF,
+                    to: 0xEFC328FF,
+                }
+            }
+        }
         ClipKind::RichText => KindPalette {
-            accent: 0xC4B5FDFF,
-            soft: 0xC4B5FD1F,
-            card_from: 0x252137FF,
-            card_to: 0x1C1C2AFF,
-            selected_from: 0x352D54FF,
-            selected_to: 0x24233AFF,
+            from: if v == 3 { 0xF8D547FF } else { 0xF3A33EFF },
+            to: if v == 3 { 0xEFC328FF } else { 0xEB8627FF },
         },
-        ClipKind::Link => KindPalette {
-            accent: 0x86C5FFFF,
-            soft: 0x86C5FF20,
-            card_from: 0x1C2A40FF,
-            card_to: 0x181F2EFF,
-            selected_from: 0x263C5DFF,
-            selected_to: 0x1D2639FF,
-        },
-        ClipKind::Image => KindPalette {
-            accent: 0xF5B6E5FF,
-            soft: 0xF5B6E51F,
-            card_from: 0x2B2235FF,
-            card_to: 0x1D1C2AFF,
-            selected_from: 0x3F2F51FF,
-            selected_to: 0x252236FF,
-        },
+        ClipKind::Image => {
+            if v == 1 {
+                KindPalette {
+                    from: 0xF05280FF,
+                    to: 0xE2386AFF,
+                }
+            } else {
+                KindPalette {
+                    from: 0xF74963FF,
+                    to: 0xE72D4BFF,
+                }
+            }
+        }
     }
 }
 
-/// 输入框的光标和选区仍来自 gpui-kit 的全局主题，而全局主题是亮色。
-/// 只调整这两个前景色，让它们在亮色工具箱和深色搜索框里都清晰可见。
+/// 输入框光标和选区来自 gpui-kit 的全局亮色主题；这里把强调色调成
+/// 蓝色系，让它们在奶油色面板和浅色输入框里都自然。
 pub fn install_shared_input_accents(cx: &mut App) {
     Theme::update(cx, |theme| {
         theme.colors.caret = ink(ACCENT);

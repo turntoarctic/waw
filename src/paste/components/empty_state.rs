@@ -70,7 +70,7 @@ pub fn render(
                 .justify_center()
                 .bg(rgba(ACCENT_SOFT))
                 .border_1()
-                .border_color(rgba(0x9B8EFF33))
+                .border_color(rgba(0x168CF033))
                 .text_color(rgba(ACCENT_LIGHT))
                 .shadow(vec![
                     BoxShadow::new(px(0.), px(10.), ink(ACCENT_GLOW))

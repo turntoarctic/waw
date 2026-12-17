@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::prelude::StyledImage as _;
+use gpui_kit::prelude::{FluentBuilder as _, StyledImage as _};
 use gpui_kit::{
     BoxShadow, ClickEvent, Context, FontWeight, ImageSource, InteractiveElement as _, IntoElement,
     ObjectFit, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div,
@@ -16,28 +16,45 @@ use crate::ui::widgets::*;
 
 pub struct CardModel {
     pub id: i64,
+    pub variant: u64,
     pub preview: SharedString,
     pub kind: ClipKind,
     pub pinned: bool,
     pub age: SharedString,
     pub detail: Option<SharedString>,
     pub thumb: Option<Thumb>,
-    pub ordinal: Option<usize>,
     pub selected: bool,
 }
 
 fn kind_icon(kind: ClipKind) -> IconName {
     match kind {
-        ClipKind::Text => IconName::Type,
-        ClipKind::RichText => IconName::FileText,
+        ClipKind::Text => IconName::FileText,
+        ClipKind::RichText => IconName::Layers,
         ClipKind::Link => IconName::Link,
         ClipKind::Image => IconName::Image,
     }
 }
 
-/// 一条横向 Paste 卡片：类型色、预览、相对时间、置顶星标和 Ctrl+数字 序号。
+/// 只把颜色的 RGB 保留、替换为指定透明度，用来做同色系的浅色底。
+fn tint(color: u32, alpha: u8) -> u32 {
+    (color & 0xFFFFFF00) | alpha as u32
+}
+
+fn split_link(text: &str) -> (String, String) {
+    let text = text.trim();
+    let without_scheme = text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+        .unwrap_or(text);
+    match without_scheme.split_once('/') {
+        Some((domain, path)) => (domain.to_string(), format!("/{path}")),
+        None => (without_scheme.to_string(), String::new()),
+    }
+}
+
+/// 一条 Paste 风格卡片：高饱和头部 + 内容预览 + 底部来源/标题信息。
 pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElement + use<> {
-    let palette = kind_palette(model.kind);
+    let palette = kind_palette(model.kind, model.variant);
     let id = model.id;
 
     let mut card = div()
@@ -48,24 +65,10 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         .flex_shrink_0()
         .flex()
         .flex_col()
-        .gap(px(6.))
-        .p(px(10.))
-        .rounded(px(14.))
+        .rounded(px(22.))
         .overflow_hidden()
-        .border_1()
-        .bg(gradient(
-            155.,
-            if model.selected {
-                palette.selected_from
-            } else {
-                palette.card_from
-            },
-            if model.selected {
-                palette.selected_to
-            } else {
-                palette.card_to
-            },
-        ))
+        .border_2()
+        .bg(rgba(CARD_BODY))
         .text_color(rgba(TEXT_PRIMARY))
         .cursor_pointer()
         .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
@@ -73,7 +76,6 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 event,
                 ClickEvent::Mouse(mouse) if mouse.down.click_count >= 2
             );
-            // 单击只预览，双击才粘贴，避免误触覆盖目标窗口焦点。
             actions::select_by_id(this, id, cx);
             if double_click {
                 actions::paste_and_close(this, cx);
@@ -81,180 +83,284 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         }));
 
     if model.selected {
-        card = card
-            .top(px(-1.))
-            .border_color(rgba(ACCENT_BORDER))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(8.), ink(ACCENT_GLOW))
-                    .blur_radius(px(24.))
-                    .spread_radius(px(-6.)),
-                BoxShadow::new(px(0.), px(2.), ink(0x00000066)).blur_radius(px(8.)),
-            ]);
+        card = card.border_color(rgba(ACCENT_BORDER)).shadow(vec![
+            BoxShadow::new(px(0.), px(4.), ink(0x168CF040))
+                .blur_radius(px(14.))
+                .spread_radius(px(-4.)),
+        ]);
     } else {
         card = card
             .border_color(rgba(BORDER))
-            .opacity(0.94)
             .shadow(vec![
-                BoxShadow::new(px(0.), px(6.), ink(0x00000040))
-                    .blur_radius(px(18.))
-                    .spread_radius(px(-8.)),
+                BoxShadow::new(px(0.), px(3.), ink(0x3C30201A))
+                    .blur_radius(px(10.))
+                    .spread_radius(px(-6.)),
             ])
             .hover(|style| {
-                style
-                    .opacity(1.)
-                    .border_color(rgba(0xFFFFFF3D))
-                    .shadow(vec![
-                        BoxShadow::new(px(0.), px(8.), ink(0x00000055))
-                            .blur_radius(px(22.))
-                            .spread_radius(px(-8.)),
-                    ])
+                style.border_color(rgba(BORDER_STRONG)).shadow(vec![
+                    BoxShadow::new(px(0.), px(5.), ink(0x3C302026))
+                        .blur_radius(px(14.))
+                        .spread_radius(px(-6.)),
+                ])
             });
     }
 
-    let mut right = div().flex().items_center().gap(px(4.));
-    if model.pinned {
-        right = right.child(icon(IconName::Star, 12.).text_color(rgba(AMBER)));
-    }
-    if let Some(ordinal) = model.ordinal {
-        right = right.child(
+    let header = div()
+        .relative()
+        .h(px(56.))
+        .w_full()
+        .flex_shrink_0()
+        .overflow_hidden()
+        .bg(gradient(135., palette.from, palette.to))
+        .child(
             div()
-                .h(px(18.))
-                .min_w(px(18.))
-                .px(px(3.))
-                .rounded(px(4.))
+                .flex()
+                .flex_col()
+                .gap(px(0.))
+                .px(px(14.))
+                .pt(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba(0xFFFFFFFF))
+                                .line_height(px(21.))
+                                .child(model.kind.label()),
+                        )
+                        .when(model.pinned, |this| {
+                            this.child(icon(IconName::Star, 12.).text_color(rgba(0xFFFFFFFF)))
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(rgba(0xFFFFFFD9))
+                        .line_height(px(15.))
+                        .child(model.age.clone()),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .right(px(0.))
+                .top(px(0.))
+                .w(px(64.))
+                .h(px(56.))
+                .rounded_bl(px(20.))
+                .bg(rgba(0xFFFFFF33))
+                .border_l_1()
+                .border_color(rgba(0xFFFFFF26))
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(rgba(if model.selected {
-                    ACCENT_SOFT
-                } else {
-                    KEYCAP_BG
-                }))
-                .border_1()
-                .border_color(rgba(if model.selected {
-                    0x9B8EFF4A
-                } else {
-                    KEYCAP_BORDER
-                }))
-                .text_size(px(9.5))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgba(if model.selected {
-                    ACCENT_LIGHT
-                } else {
-                    TEXT_SECONDARY
-                }))
-                .child(ordinal.to_string()),
+                .text_color(rgba(0xFFFFFFFF))
+                .child(icon(kind_icon(model.kind), 26.)),
         );
-    }
 
-    let top = div()
-        .w_full()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(5.))
-        .child(
-            div()
-                .h(px(20.))
-                .px(px(6.))
-                .rounded(px(5.))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .flex_shrink_0()
-                .bg(rgba(palette.soft))
-                .text_color(rgba(palette.accent))
-                .text_size(px(10.))
-                .font_weight(FontWeight::MEDIUM)
-                .child(icon(kind_icon(model.kind), 12.))
-                .child(model.kind.label()),
-        )
-        .child(right);
+    card = card.child(header);
 
-    let bottom = {
-        let mut row = div()
-            .w_full()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .child(icon(IconName::Clock3, 10.).text_color(rgba(TEXT_FAINT)))
-            .child(
-                div()
-                    .text_size(px(10.))
-                    .text_color(rgba(TEXT_FAINT))
-                    .line_height(px(11.))
-                    .child(model.age.clone()),
-            )
-            .child(div().flex_1());
-        if let Some(detail) = &model.detail {
-            row = row.child(
-                div()
-                    .text_size(px(9.5))
-                    .text_color(rgba(TEXT_FAINT))
-                    .line_height(px(11.))
-                    .child(detail.clone()),
-            );
-        }
-        row
-    };
-
-    card = card.child(top);
-
-    if model.kind == ClipKind::Image {
-        let mut well = div()
-            .w_full()
-            .flex_1()
-            .min_h(px(0.))
-            .rounded(px(9.))
-            .overflow_hidden()
-            .bg(rgba(IMAGE_WELL))
-            .flex()
-            .items_center()
-            .justify_center();
-        if let Some(thumb) = &model.thumb {
-            well = well.child(
-                img(ImageSource::Render(thumb.image.clone()))
-                    .size_full()
-                    .object_fit(ObjectFit::Cover),
-            );
-        } else {
-            well = well
-                .child(icon(IconName::Image, 24.).text_color(rgba(palette.accent).opacity(0.72)));
-        }
-        card = card.child(well);
-    } else {
-        card = card.child(
-            div()
+    match model.kind {
+        ClipKind::Image => {
+            let mut body = div()
+                .relative()
                 .w_full()
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_hidden()
+                .bg(rgba(CARD_BODY))
+                .flex()
+                .items_center()
+                .justify_center();
+            if let Some(thumb) = &model.thumb {
+                body = body.child(
+                    img(ImageSource::Render(thumb.image.clone()))
+                        .size_full()
+                        .object_fit(ObjectFit::Cover),
+                );
+            } else {
+                body = body.child(icon(IconName::Image, 42.).text_color(rgba(TEXT_FAINT)));
+            }
+            if let Some(detail) = &model.detail {
+                body = body.child(
+                    div()
+                        .absolute()
+                        .bottom(px(10.))
+                        .left(px(0.))
+                        .right(px(0.))
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .h(px(24.))
+                                .px(px(10.))
+                                .rounded_full()
+                                .bg(rgba(0x1E1A1480))
+                                .flex()
+                                .items_center()
+                                .text_size(px(10.5))
+                                .text_color(rgba(0xFFFFFFFF))
+                                .child(detail.clone()),
+                        ),
+                );
+            }
+            card = card.child(body);
+        }
+        ClipKind::Link => {
+            let (domain, path) = split_link(&model.preview);
+            let body = div()
+                .w_full()
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(px(8.))
+                .px(px(16.))
+                .bg(gradient(158., tint(palette.from, 0x26), CARD_BODY))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(9.))
+                        .child(
+                            div()
+                                .size(px(38.))
+                                .rounded(px(11.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .bg(gradient(135., palette.from, palette.to))
+                                .text_color(rgba(0xFFFFFFFF))
+                                .child(icon(IconName::Globe, 20.)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(
+                                    div()
+                                        .text_size(px(17.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .line_height(px(21.))
+                                        .text_color(rgba(TEXT_PRIMARY))
+                                        .truncate()
+                                        .child(domain.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .line_height(px(14.))
+                                        .text_color(rgba(TEXT_MUTED))
+                                        .truncate()
+                                        .child(if path.is_empty() {
+                                            "网页链接".to_string()
+                                        } else {
+                                            path
+                                        }),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .h(px(7.))
+                                .w_full()
+                                .rounded_full()
+                                .bg(rgba(tint(palette.from, 0x4A))),
+                        )
+                        .child(
+                            div()
+                                .h(px(7.))
+                                .w(px(178.))
+                                .rounded_full()
+                                .bg(rgba(tint(palette.from, 0x33))),
+                        )
+                        .child(
+                            div()
+                                .h(px(7.))
+                                .w(px(124.))
+                                .rounded_full()
+                                .bg(rgba(tint(palette.from, 0x24))),
+                        ),
+                );
+
+            let footer = div()
+                .h(px(46.))
+                .w_full()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .px(px(14.))
+                .gap(px(8.))
+                .border_t_1()
+                .border_color(rgba(BORDER_SOFT))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .gap(px(1.))
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .line_height(px(16.))
+                                .text_color(rgba(TEXT_PRIMARY))
+                                .truncate()
+                                .child(domain),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.5))
+                                .line_height(px(13.))
+                                .text_color(rgba(TEXT_MUTED))
+                                .truncate()
+                                .child(model.preview.clone()),
+                        ),
+                );
+            card = card.child(body).child(footer);
+        }
+        ClipKind::Text | ClipKind::RichText => {
+            let body = div()
+                .w_full()
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_hidden()
+                .bg(rgba(CARD_BODY))
+                .px(px(14.))
+                .pt(px(12.))
                 .text_size(px(12.5))
                 .line_height(px(18.))
                 .font_weight(FontWeight::NORMAL)
-                .text_color(if model.kind == ClipKind::Link {
-                    rgba(palette.accent)
-                } else {
-                    rgba(TEXT_PRIMARY)
-                })
-                .child(model.preview.clone()),
-        );
-    }
-
-    card = card.child(bottom);
-
-    if model.selected {
-        // 顶部细亮线让选中卡在不加粗描边（不引起布局抖动）的情况下更醒目。
-        card = card.child(
-            div()
-                .absolute()
-                .top(px(0.))
-                .left(px(20.))
-                .right(px(20.))
-                .h(px(2.))
-                .rounded_full()
-                .bg(rgba(palette.accent)),
-        );
+                .text_color(rgba(TEXT_PRIMARY))
+                .child(model.preview.clone());
+            let footer = div()
+                .h(px(34.))
+                .w_full()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .px(px(14.))
+                .text_size(px(10.5))
+                .text_color(rgba(TEXT_MUTED))
+                .child(model.detail.clone().unwrap_or_default());
+            card = card.child(body).child(footer);
+        }
     }
 
     card

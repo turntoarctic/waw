@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, Focusable as _, IntoElement, Render, ScrollHandle,
+    App, AppContext as _, Context, Entity, FocusHandle, IntoElement, Render, ScrollHandle,
     SharedString, Subscription, Window,
 };
 
@@ -44,6 +44,7 @@ pub struct PasteRoot {
     pub search: Entity<InputState>,
     pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
     pub scroll: ScrollHandle,
+    pub focus_handle: FocusHandle,
     pub toast: Option<Toast>,
     toast_epoch: u64,
     _search_subscription: Subscription,
@@ -99,13 +100,11 @@ pub fn create_root(
     cx: &mut App,
 ) -> Entity<PasteRoot> {
     let store = overlay.lock().unwrap().store.clone();
-    // 占位提示由视图自己绘制，避免使用只读的全局亮色主题里的 muted_foreground。
-    let search = cx.new(|cx| InputState::new(window, cx).placeholder(""));
+    let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索剪贴板…"));
     let enigo = Arc::new(Mutex::new(
         enigo::Enigo::new(&enigo::Settings::default()).ok(),
     ));
     let scroll = ScrollHandle::new();
-    let search_focus = search.focus_handle(cx);
 
     let overlay_for_new = overlay.clone();
     let store_for_new = store.clone();
@@ -118,22 +117,27 @@ pub fn create_root(
         let subscription = cx.subscribe(
             &search_for_new,
             move |this: &mut PasteRoot, state, event: &InputEvent, cx| {
-                if !matches!(event, InputEvent::Change) {
-                    return;
-                }
-                let query = state.read(cx).value().to_string();
-                let changed = {
-                    let mut shared = overlay_for_sub.lock().unwrap();
-                    let changed = shared.paste.query != query;
-                    if changed {
-                        shared.paste.set_query(query);
-                        scroll_for_sub.scroll_to_item(0);
+                match event {
+                    InputEvent::Change => {
+                        let query = state.read(cx).value().to_string();
+                        let changed = {
+                            let mut shared = overlay_for_sub.lock().unwrap();
+                            let changed = shared.paste.query != query;
+                            if changed {
+                                shared.paste.set_query(query);
+                                scroll_for_sub.scroll_to_item(0);
+                            }
+                            changed
+                        };
+                        if changed {
+                            this.clear_toast();
+                            cx.notify();
+                        }
                     }
-                    changed
-                };
-                if changed {
-                    this.clear_toast();
-                    cx.notify();
+                    // 搜索框获得/失去焦点会切换顶部 bar 的「完整分类」/「展开搜索」
+                    // 两种布局，因此 Focus/Blur 也需要重绘。
+                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                    _ => {}
                 }
             },
         );
@@ -143,13 +147,15 @@ pub fn create_root(
             search: search_for_new,
             enigo: enigo_for_new,
             scroll: scroll_for_new,
+            focus_handle: cx.focus_handle(),
             toast: None,
             toast_epoch: 0,
             _search_subscription: subscription,
         }
     });
 
-    window.focus(&search_focus, cx);
+    let focus_handle = entity.read(cx).focus_handle.clone();
+    window.focus(&focus_handle, cx);
     entity
 }
 
