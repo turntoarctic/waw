@@ -140,9 +140,12 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            let store = store.clone();
-            let pause = pause.clone();
-            let overlay = overlay.clone();
+            // 窗口闭包与事件桥各持一份（move 闭包会移走原值）
+            let store_w = store.clone();
+            let pause_w = pause.clone();
+            let overlay_w = overlay.clone();
+            let store_b = store.clone();
+            let overlay_b = overlay.clone();
             let task = gpui_kit::open_window(
                 gpui_kit::WindowOptions {
                     window_bounds: Some(gpui_kit::WindowBounds::Windowed(
@@ -156,12 +159,20 @@ fn main() {
                 },
                 cx,
                 move |_, cx| {
-                    cx.new(|_| Toolbox { store, pause, overlay })
+                    cx.new(|_| Toolbox {
+                        store: store_w,
+                        pause: pause_w,
+                        overlay: overlay_w,
+                    })
                 },
             );
+            let toolbox_win: Arc<Mutex<Option<gpui_kit::AnyWindowHandle>>> =
+                Arc::new(Mutex::new(None));
+            let tw_setup = toolbox_win.clone();
             cx.spawn(async move |cx| {
                 if let Ok((handle, _)) = task.await {
                     // 关窗 = 最小化：应用常驻（托盘退出才是真退出）
+                    *tw_setup.lock().unwrap() = Some(handle);
                     let _ = handle.update(cx, |_, window, cx| {
                         window.on_window_should_close(cx, |window, _cx| {
                             window.minimize_window();
@@ -171,5 +182,118 @@ fn main() {
                 }
             })
             .detach();
+
+            // ===== 后台装配：轮询、热键、托盘、事件桥 =====
+            let rx = clipboard::spawn_poller(pause.clone());
+            let hotkey = global_hotkey::hotkey::HotKey::new(
+                Some(global_hotkey::hotkey::Modifiers::ALT),
+                global_hotkey::hotkey::Code::KeyV,
+            );
+            match global_hotkey::GlobalHotKeyManager::new() {
+                Ok(m) => match m.register(hotkey) {
+                    Ok(()) => std::mem::forget(m), // manager 必须活到进程结束
+                    Err(e) => eprintln!("注册全局热键失败: {e}"),
+                },
+                Err(e) => eprintln!("创建热键管理器失败: {e}"),
+            }
+            if let Err(e) = setup_tray() {
+                eprintln!("创建托盘失败: {e}");
+            }
+
+            let tw = toolbox_win.clone();
+            let store = store_b;
+            let overlay2 = overlay_b;
+            cx.spawn(async move |cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(100))
+                        .await;
+                    // 全局热键
+                    while let Ok(ev) = global_hotkey::GlobalHotKeyEvent::receiver().try_recv() {
+                        if ev.id() == hotkey.id()
+                            && ev.state() == global_hotkey::HotKeyState::Pressed
+                        {
+                            let _ = cx.update(|cx| {
+                                let is_open = overlay2.lock().unwrap().window.is_some();
+                                if !is_open {
+                                    overlay2.lock().unwrap().saved_focus =
+                                        platform::capture_focus();
+                                }
+                                overlay::toggle(&overlay2, cx);
+                            });
+                        }
+                    }
+                    // 托盘菜单
+                    while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
+                        match ev.id.0.as_str() {
+                            "open-toolbox" => {
+                                let h = tw.lock().unwrap().clone();
+                                if let Some(h) = h {
+                                    let _ = cx.update(|cx| {
+                                        let _ = h.update(cx, |_, window, _| {
+                                            window.activate_window()
+                                        });
+                                    });
+                                }
+                            }
+                            "quit" => {
+                                let _ = cx.update(|cx| cx.quit());
+                            }
+                            _ => {}
+                        }
+                    }
+                    // 新剪贴板内容 → 去重落盘 → 面板即时刷新
+                    loop {
+                        match rx.try_recv() {
+                            Ok(nc) => {
+                                let _ = cx.update(|cx| {
+                                    let item = match store.lock().unwrap().upsert(&nc) {
+                                        Ok(Some(i)) => i,
+                                        _ => return,
+                                    };
+                                    let mut o = overlay2.lock().unwrap();
+                                    if o.window.is_some() {
+                                        o.items.retain(|it| it.id != item.id);
+                                        o.items.insert(0, item);
+                                        if let Some(h) = o.window {
+                                            let _ =
+                                                h.update(cx, |_, window, _| window.refresh());
+                                        }
+                                    }
+                                });
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    // 快捷条失焦自动关闭
+                    let win = overlay2.lock().unwrap().window.clone();
+                    if let Some(h) = win {
+                        let active = cx
+                            .update(|cx| h.update(cx, |_, window, _| window.is_window_active()))
+                            .unwrap_or(false);
+                        if !active {
+                            let _ = cx.update(|cx| overlay::close(&overlay2, cx));
+                        }
+                    }
+                }
+            })
+            .detach();
         });
+}
+
+fn setup_tray() -> anyhow::Result<()> {
+    use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
+    let menu = Menu::new();
+    menu.append(&MenuItem::with_id("open-toolbox", "打开工具箱", true, None))?;
+    menu.append(&PredefinedMenuItem::separator())?;
+    menu.append(&MenuItem::with_id("quit", "退出", true, None))?;
+    let icon = tray_icon::Icon::from_rgba(vec![0x4A, 0x9E, 0xFF, 0xFF].repeat(32 * 32), 32, 32)?;
+    let _tray = tray_icon::TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_tooltip("工具箱")
+        .with_icon(icon)
+        .with_menu_on_left_click(false)
+        .build()?;
+    std::mem::forget(_tray); // TrayIcon 必须活到进程结束
+    Ok(())
 }
