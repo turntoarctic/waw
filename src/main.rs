@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Theme, ThemeMode, TitleBar};
+use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::{
     div, hsla, px, rgba, AppContext, Context, Hsla, IntoElement, InteractiveElement, ParentElement,
-    Pixels, Render, Styled, Window,
+    Pixels, Render, Styled, Window, WindowControlArea,
 };
 
 use crate::overlay::{overlay_state, Overlay};
@@ -34,105 +34,170 @@ impl Toolbox {
     }
 }
 
-fn tool_card(name: &str, status: &str, bg: Hsla, fg: Hsla) -> impl IntoElement + use<> {
+/// 开发中工具的灰色占位卡
+fn dev_card(name: &str, bg: Hsla, fg: Hsla) -> impl IntoElement + use<> {
     div()
         .flex()
         .flex_col()
         .gap_1()
-        .w(px(150.))
+        .flex_1()
         .p_3()
-        .rounded(px(10.))
+        .rounded(px(12.))
         .bg(bg)
         .text_color(fg)
-        .child(Label::new(name.to_string()))
-        .child(Label::new(status.to_string()))
+        .child(
+            div()
+                .text_size(px(14.))
+                .child(name.to_string()),
+        )
+        .child(div().text_size(px(12.)).child("开发中"))
 }
 
 impl Render for Toolbox {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let monitoring = self.monitoring();
         let c = cx.theme().colors;
+        let muted_fg = hsla(0., 0., 0.52, 1.);
+        let disabled_bg = hsla(0., 0., 0.94, 1.);
         div()
             .size_full()
             .flex()
             .flex_col()
             .bg(c.background)
             .text_color(c.foreground)
-            .child(TitleBar::new().child(Label::new("工具箱")))
+            // 自定义头部：状态点 + 标题（可拖动窗口）+ 隐藏按钮，替代系统标题栏
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .px_4()
+                    .pt_3()
+                    .pb_1()
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(10.))
+                                    .h(px(10.))
+                                    .rounded_full()
+                                    .bg(if monitoring {
+                                        rgba(0x22C55EFF)
+                                    } else {
+                                        rgba(0xD4D4D8FF)
+                                    }),
+                            )
+                            .child(div().text_size(px(17.)).child("工具箱")),
+                    )
+                    .child(
+                        Button::new("hide-win")
+                            .label("隐藏")
+                            .on_click(cx.listener(|_, _ev, window, _cx| {
+                                window.minimize_window();
+                            })),
+                    ),
+            )
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap_3()
+                    .gap_4()
                     .p_4()
-                    .child(Label::new("工具"))
+                    .pt_2()
+                    // 剪贴板主卡
                     .child(
-                        div().flex().flex_row().gap_3().child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .child(
-                                    tool_card(
-                                        "剪贴板",
-                                        if monitoring { "监听中" } else { "已暂停" },
-                                        c.secondary,
-                                        c.foreground,
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .p_4()
+                            .rounded(px(12.))
+                            .bg(c.secondary)
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(div().text_size(px(15.)).child("剪贴板"))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .text_color(if monitoring {
+                                                hsla(142., 0.71, 0.40, 1.)
+                                            } else {
+                                                muted_fg
+                                            })
+                                            .child(if monitoring { "监听中" } else { "已暂停" }),
                                     ),
-                                )
-                                .child(
-                                    Button::new("open-panel")
-                                        .label("打开面板")
-                                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                                            overlay::toggle(&this.overlay, cx);
-                                        })),
-                                ),
-                        ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(muted_fg)
+                                    .child("复制任何内容自动收进历史 · Alt+V 唤出面板"),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .gap_2()
+                                    .child(
+                                        Button::new("open-panel")
+                                            .label("打开面板")
+                                            .on_click(cx.listener(|this, _ev, _window, cx| {
+                                                overlay::toggle(&this.overlay, cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("clear-history")
+                                            .label("清空历史")
+                                            .on_click(cx.listener(
+                                                |this, _ev, _window, cx| {
+                                                    let _ = this.store.lock().unwrap().clear();
+                                                    this.overlay.lock().unwrap().items.clear();
+                                                    cx.notify();
+                                                },
+                                            )),
+                                    ),
+                            ),
                     )
+                    // 开发中工具
                     .child(
                         div()
                             .flex()
                             .flex_row()
                             .gap_3()
-                            .child(tool_card(
-                                "截图",
-                                "开发中",
-                                hsla(0., 0., 0.93, 0.7),
-                                hsla(0., 0., 0.55, 1.),
-                            ))
-                            .child(tool_card(
-                                "OCR",
-                                "开发中",
-                                hsla(0., 0., 0.93, 0.7),
-                                hsla(0., 0., 0.55, 1.),
-                            ))
-                            .child(tool_card(
-                                "密码管理",
-                                "开发中",
-                                hsla(0., 0., 0.93, 0.7),
-                                hsla(0., 0., 0.55, 1.),
-                            )),
+                            .child(dev_card("截图", disabled_bg, muted_fg))
+                            .child(dev_card("OCR", disabled_bg, muted_fg))
+                            .child(dev_card("密码管理", disabled_bg, muted_fg)),
                     )
-                    // 剪贴板设置
-                    .child(Label::new("剪贴板设置"))
+                    // 设置
                     .child(
-                        Switch::new("toggle-monitor")
-                            .label(if monitoring { "监听剪贴板（开）" } else { "监听剪贴板（关）" })
-                            .checked(monitoring)
-                            .on_click(cx.listener(|this, _ev, _window, cx| {
-                                let paused = !this.monitoring();
-                                this.pause.store(paused, Ordering::Relaxed);
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("clear-history")
-                            .label("清空历史")
-                            .on_click(cx.listener(|this, _ev, _window, cx| {
-                                let _ = this.store.lock().unwrap().clear();
-                                this.overlay.lock().unwrap().items.clear();
-                                cx.notify();
-                            })),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .p_4()
+                            .rounded(px(12.))
+                            .bg(c.secondary)
+                            .child(div().text_size(px(13.)).child("设置"))
+                            .child(
+                                Switch::new("toggle-monitor")
+                                    .label("监听剪贴板")
+                                    .checked(monitoring)
+                                    .on_click(cx.listener(|this, _ev, _window, cx| {
+                                        let paused = !this.monitoring();
+                                        this.pause.store(paused, Ordering::Relaxed);
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
     }
@@ -164,10 +229,8 @@ fn main() {
                     window_bounds: Some(gpui_kit::WindowBounds::Windowed(
                         gpui_kit::Bounds::centered(None, gpui_kit::size(px(720.), px(480.)), cx),
                     )),
-                    titlebar: Some(gpui_kit::TitlebarOptions {
-                        title: Some("工具箱".into()),
-                        ..Default::default()
-                    }),
+                    // 无系统标题栏：自定义头部负责拖拽，托盘/隐藏按钮负责收起
+                    titlebar: None,
                     ..Default::default()
                 },
                 cx,
