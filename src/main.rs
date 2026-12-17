@@ -1,4 +1,4 @@
-use gpui_kit::{component::label::Label, component::title_bar::TitleBar, *};
+use gpui_kit::{component::label::Label, component::TitleBar, *};
 
 actions!(toolbox, [Quit]);
 
