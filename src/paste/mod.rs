@@ -4,7 +4,7 @@
 //! `view` 只做布局编排，视觉组件都在 `components/` 下。
 
 pub mod actions;
-mod components;
+pub mod components;
 pub mod layout;
 pub mod model;
 pub mod thumbs;
@@ -44,10 +44,6 @@ pub struct PasteRoot {
     pub search: Entity<InputState>,
     pub category_input: Entity<InputState>,
     pub draft_category_id: Option<i64>,
-    pub settings_open: bool,
-    pub settings_rename_target: Option<i64>,
-    pub settings_message: Option<SharedString>,
-    pub settings_scroll: ScrollHandle,
     pub category_scroll: ScrollHandle,
     pub window_handle: AnyWindowHandle,
     pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
@@ -158,23 +154,13 @@ pub fn create_root(
             &category_input_for_new,
             move |this: &mut PasteRoot, state: Entity<InputState>, event: &InputEvent, cx| {
                 match event {
-                    InputEvent::Change
-                        if this.draft_category_id.is_some()
-                            || this.settings_rename_target.is_some() =>
-                    {
-                        cx.notify()
-                    }
+                    InputEvent::Change if this.draft_category_id.is_some() => cx.notify(),
                     InputEvent::PressEnter { .. } | InputEvent::Blur
-                        if this.draft_category_id.is_some()
-                            || this.settings_rename_target.is_some() =>
+                        if this.draft_category_id.is_some() =>
                     {
                         let name = state.read(cx).value().to_string();
                         let was_enter = matches!(event, InputEvent::PressEnter { .. });
-                        if this.draft_category_id.is_some() {
-                            actions::commit_category_rename(this, &name, cx);
-                        } else {
-                            actions::commit_settings_rename(this, &name, cx);
-                        }
+                        actions::commit_category_rename(this, &name, cx);
                         if was_enter {
                             let window_handle = this.window_handle;
                             let focus_handle = this.focus_handle.clone();
@@ -193,10 +179,6 @@ pub fn create_root(
             search: search_for_new,
             category_input: category_input_for_new,
             draft_category_id: None,
-            settings_open: false,
-            settings_rename_target: None,
-            settings_message: None,
-            settings_scroll: ScrollHandle::new(),
             category_scroll: ScrollHandle::new(),
             window_handle,
             enigo: enigo_for_new,

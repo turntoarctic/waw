@@ -201,6 +201,33 @@ pub fn run() {
                         .timer(std::time::Duration::from_millis(100))
                         .await;
 
+                    // 右上角省略号：打开独立的透明 popover 窗口（可超出剪贴板窗口边界）。
+                    let settings_requested = {
+                        let mut shared = overlay_for_events.lock().unwrap();
+                        let requested = shared.settings_requested && !shared.settings_opening;
+                        shared.settings_requested = false;
+                        requested
+                    };
+                    if settings_requested {
+                        cx.update(|cx| overlay::toggle_settings_popup(&overlay_for_events, cx));
+                    }
+                    let (settings_window, settings_was_active) = {
+                        let shared = overlay_for_events.lock().unwrap();
+                        (shared.settings_window, shared.settings_active)
+                    };
+                    if let Some(handle) = settings_window {
+                        let active = cx
+                            .update(|cx| {
+                                handle.update(cx, |_, window, _| window.is_window_active())
+                            })
+                            .unwrap_or(false);
+                        if active {
+                            overlay_for_events.lock().unwrap().settings_active = true;
+                        } else if settings_was_active {
+                            cx.update(|cx| overlay::close_settings_popup(&overlay_for_events, cx));
+                        }
+                    }
+
                     // 剪贴板设置 popover 或工具箱卡片切换监听时，让两个窗口及时同步。
                     let monitoring_now = !pause_for_events.load(Ordering::Relaxed);
                     if monitoring_now != last_monitoring {
@@ -277,7 +304,11 @@ pub fn run() {
 
                     // 快捷窗口失焦自动关闭（点击桌面/其他应用、Alt+Tab 等），可在设置 popover 中关闭。
                     let auto_close_on_blur = overlay_for_events.lock().unwrap().auto_close;
-                    if auto_close_on_blur {
+                    let (settings_window, settings_opening) = {
+                        let shared = overlay_for_events.lock().unwrap();
+                        (shared.settings_window, shared.settings_opening)
+                    };
+                    if auto_close_on_blur && settings_window.is_none() && !settings_opening {
                         let window = overlay_for_events.lock().unwrap().window;
                         if let Some(handle) = window {
                             let active = cx

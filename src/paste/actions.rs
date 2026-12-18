@@ -124,11 +124,6 @@ pub fn handle_key_down(
     if !ev.is_held {
         match key {
             "escape" => {
-                if root.settings_open {
-                    close_settings(root, window, cx);
-                    cx.stop_propagation();
-                    return;
-                }
                 let has_query = !root.overlay.lock().unwrap().paste.query.is_empty();
                 if has_query {
                     clear_search(root, window, cx);
@@ -298,151 +293,10 @@ pub fn select_category(root: &mut PasteRoot, category_id: i64, cx: &mut Context<
     cx.notify();
 }
 
-/// 右上角省略号：在当前按钮下方展开/收起同窗口的 popover 设置面板。
+/// 右上角省略号：请求事件循环打开（或在已打开时关闭）独立透明 popover 窗口。
 pub fn toggle_settings(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
-    if root.settings_open {
-        close_settings(root, window, cx);
-        return;
-    }
-    root.settings_open = true;
-    root.settings_rename_target = None;
-    root.settings_message = None;
-    cx.notify();
-}
-
-pub fn close_settings(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
-    if !root.settings_open {
-        return;
-    }
-    if root.settings_rename_target.is_some() {
-        let name = root.category_input.read(cx).value().to_string();
-        commit_settings_rename(root, &name, cx);
-    }
-    root.settings_open = false;
-    root.settings_rename_target = None;
-    window.focus(&root.focus_handle, cx);
-    cx.notify();
-}
-
-pub fn begin_settings_rename(
-    root: &mut PasteRoot,
-    category_id: i64,
-    name: String,
-    window: &mut Window,
-    cx: &mut Context<PasteRoot>,
-) {
-    root.settings_rename_target = Some(category_id);
-    root.settings_message = None;
-    root.category_input.update(cx, |state, cx| {
-        state.set_value(name, window, cx);
-        state.select_all(window, cx);
-        state.focus(window, cx);
-    });
-    cx.notify();
-}
-
-/// Popover 分类列表里的重命名：与行内新建一样，回车/失焦保存。
-pub fn commit_settings_rename(root: &mut PasteRoot, raw_name: &str, cx: &mut Context<PasteRoot>) {
-    let Some(category_id) = root.settings_rename_target else {
-        return;
-    };
-    let raw_name = raw_name.trim();
-    let base_name: String = if raw_name.is_empty() {
-        "新分类".to_string()
-    } else {
-        raw_name.chars().take(24).collect()
-    };
-    let (current_name, existing_names) = {
-        let shared = root.overlay.lock().unwrap();
-        let current_name = shared
-            .paste
-            .categories
-            .iter()
-            .find(|category| category.id == category_id)
-            .map(|category| category.name.clone())
-            .unwrap_or_default();
-        let existing_names = shared
-            .paste
-            .categories
-            .iter()
-            .filter(|category| category.id != category_id)
-            .map(|category| category.name.clone())
-            .collect::<Vec<_>>();
-        (current_name, existing_names)
-    };
-    let mut name = base_name.clone();
-    if existing_names.contains(&name) {
-        let mut suffix = 2usize;
-        loop {
-            let candidate = format!("{base_name} {suffix}");
-            if !existing_names.contains(&candidate) {
-                name = candidate;
-                break;
-            }
-            suffix += 1;
-        }
-    }
-    if name != current_name {
-        let renamed = {
-            let store = root.store.lock().unwrap();
-            store.rename_category(category_id, &name)
-        };
-        match renamed {
-            Ok(_) => {
-                let mut shared = root.overlay.lock().unwrap();
-                if let Some(category) = shared
-                    .paste
-                    .categories
-                    .iter_mut()
-                    .find(|category| category.id == category_id)
-                {
-                    category.name = name;
-                }
-                root.settings_message = Some("已保存分类名称".into());
-            }
-            Err(error) => {
-                root.settings_message = Some(format!("保存失败：{error}").into());
-                cx.notify();
-                return;
-            }
-        }
-    }
-    root.settings_rename_target = None;
-    cx.notify();
-}
-
-pub fn delete_settings_category(
-    root: &mut PasteRoot,
-    category_id: i64,
-    cx: &mut Context<PasteRoot>,
-) {
-    let deleted = {
-        let store = root.store.lock().unwrap();
-        store.delete_category(category_id)
-    };
-    match deleted {
-        Ok(true) => {
-            let mut shared = root.overlay.lock().unwrap();
-            shared
-                .paste
-                .categories
-                .retain(|category| category.id != category_id);
-            shared.paste.category_items.remove(&category_id);
-            if shared.paste.active_category == Some(category_id) {
-                shared.paste.active_category = None;
-                shared.paste.filter = Filter::All;
-                shared.paste.selected = 0;
-            }
-            drop(shared);
-            if root.settings_rename_target == Some(category_id) {
-                root.settings_rename_target = None;
-            }
-            root.settings_message = Some("已删除分类".into());
-            scroll_active_category(root);
-        }
-        Ok(false) => root.settings_message = Some("分类不存在，可能已被删除".into()),
-        Err(error) => root.settings_message = Some(format!("删除失败：{error}").into()),
-    }
+    let _ = window;
+    root.overlay.lock().unwrap().settings_requested = true;
     cx.notify();
 }
 

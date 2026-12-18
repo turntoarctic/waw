@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Pixels, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, point, px, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Pixels, WindowBackgroundAppearance,
+    WindowBounds, WindowKind, WindowOptions, point, px, size,
 };
 
 use crate::paste::{self, PasteState};
@@ -32,6 +32,11 @@ pub fn overlay_bounds(display: Bounds<Pixels>) -> Bounds<Pixels> {
 /// 跨任务共享的快捷窗口状态（事件桥与窗口实体各持一份 Arc 克隆）。
 pub struct Overlay {
     pub window: Option<AnyWindowHandle>,
+    /// 设置 popover 使用独立的透明顶层窗口，因此可超出剪贴板窗口边界。
+    pub settings_window: Option<AnyWindowHandle>,
+    pub settings_requested: bool,
+    pub settings_opening: bool,
+    pub settings_active: bool,
     /// 剪贴板窗口失去焦点时是否自动隐藏（可在设置 popover 中切换）。
     pub auto_close: bool,
     /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按热键开出孤儿窗口。
@@ -51,6 +56,10 @@ pub fn overlay_state(
 ) -> Arc<Mutex<Overlay>> {
     Arc::new(Mutex::new(Overlay {
         window: None,
+        settings_window: None,
+        settings_requested: false,
+        settings_opening: false,
+        settings_active: false,
         auto_close: true,
         opening: false,
         saved_focus: None,
@@ -59,6 +68,121 @@ pub fn overlay_state(
         paste: PasteState::default(),
         was_active: false,
     }))
+}
+
+/// 打开/关闭锚定在右上角省略号附近的设置 popover 窗口。
+pub fn toggle_settings_popup(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let (existing, overlay_window, opening) = {
+        let shared = o.lock().unwrap();
+        (
+            shared.settings_window,
+            shared.window,
+            shared.settings_opening,
+        )
+    };
+    if let Some(handle) = existing {
+        o.lock().unwrap().settings_window = None;
+        o.lock().unwrap().settings_active = false;
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+        return;
+    }
+    if opening || overlay_window.is_none() {
+        return;
+    }
+
+    let display = cx
+        .primary_display()
+        .map(|display| display.bounds())
+        .unwrap_or_else(|| Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(1440.), px(900.)),
+        });
+    let panel = overlay_bounds(display);
+    let width = 360.;
+    let height = 320.;
+    let x = (panel.origin.x.as_f32() + panel.size.width.as_f32() - 10. - width)
+        .max(display.origin.x.as_f32() + 8.);
+    let below = panel.origin.y.as_f32() + 46.;
+    let bottom = display.origin.y.as_f32() + display.size.height.as_f32();
+    // Prefer below the ellipsis; near the screen bottom flip above the button
+    // (and outside the clipboard window) instead of being clipped.
+    let y = if below + height + 8. <= bottom {
+        below
+    } else {
+        (panel.origin.y.as_f32() + 44. - height).max(display.origin.y.as_f32() + 8.)
+    };
+    let bounds = Bounds {
+        origin: point(px(x.round()), px(y.round())),
+        size: size(px(width), px(height)),
+    };
+    o.lock().unwrap().settings_opening = true;
+    let overlay_for_new = o.clone();
+    let task = gpui_kit::open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            kind: if crate::app::dev::enabled("GPUI_TOOLBOX_OVERLAY_NORMAL_WINDOW") {
+                WindowKind::Normal
+            } else {
+                WindowKind::PopUp
+            },
+            window_background: WindowBackgroundAppearance::Transparent,
+            focus: true,
+            show: true,
+            titlebar: None,
+            is_movable: false,
+            is_resizable: false,
+            ..Default::default()
+        },
+        cx,
+        move |window, cx| {
+            cx.new(|cx| {
+                paste::components::settings_popover::SettingsPopover::new(
+                    overlay_for_new.clone(),
+                    window,
+                    cx,
+                )
+            })
+        },
+    );
+    let overlay_for_task = o.clone();
+    cx.spawn(async move |cx| match task.await {
+        Ok((handle, _)) => {
+            {
+                let mut shared = overlay_for_task.lock().unwrap();
+                shared.settings_window = Some(handle);
+                shared.settings_opening = false;
+                shared.settings_active = false;
+            }
+            let overlay_for_close = overlay_for_task.clone();
+            let _ = handle.update(cx, move |_, window, cx| {
+                window.on_window_should_close(cx, move |_window, cx| {
+                    let overlay_window = {
+                        let mut shared = overlay_for_close.lock().unwrap();
+                        shared.settings_window = None;
+                        shared.settings_active = false;
+                        shared.settings_opening = false;
+                        shared.window
+                    };
+                    if let Some(handle) = overlay_window {
+                        let _ = handle.update(cx, |_, window, _| window.activate_window());
+                    }
+                    true
+                });
+            });
+        }
+        Err(error) => {
+            overlay_for_task.lock().unwrap().settings_opening = false;
+            eprintln!("打开设置 popover 失败: {error:?}");
+        }
+    })
+    .detach();
+}
+
+pub fn close_settings_popup(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let handle = o.lock().unwrap().settings_window.take();
+    if let Some(handle) = handle {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
 }
 
 /// 唤出/隐藏快捷窗口。
@@ -73,11 +197,14 @@ pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
 
 /// 隐藏即关窗（gpui 0.3 无 Window::hide）；焦点对象随之失效，一并清除。
 pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
-    let handle = {
+    let (handle, settings_handle) = {
         let mut state = o.lock().unwrap();
         state.saved_focus = None;
-        state.window.take()
+        (state.window.take(), state.settings_window.take())
     };
+    if let Some(handle) = settings_handle {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
     if let Some(handle) = handle {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
     }
