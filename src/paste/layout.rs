@@ -8,12 +8,12 @@ pub const PANEL_BOTTOM_MARGIN: f32 = 10.;
 pub const PANEL_RADIUS: f32 = 24.;
 
 pub const CONTENT_PADDING_X: f32 = 16.;
-pub const CONTENT_PADDING_Y: f32 = 6.;
+pub const CONTENT_PADDING_Y: f32 = 16.;
 
 pub const HEADER_HEIGHT: f32 = 58.;
-pub const CARD_WIDTH: f32 = 244.;
-pub const CARD_HEIGHT: f32 = 200.;
-pub const CARD_RADIUS: f32 = 20.;
+pub const CARD_WIDTH: f32 = 200.;
+pub const CARD_HEIGHT: f32 = 180.;
+pub const CARD_RADIUS: f32 = 18.;
 pub const CARD_GAP: f32 = 12.;
 pub const CONTENT_HEIGHT: f32 = CARD_HEIGHT + CONTENT_PADDING_Y * 2.;
 pub const FOOTER_HEIGHT: f32 = 30.;

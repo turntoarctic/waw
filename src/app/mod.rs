@@ -263,8 +263,17 @@ pub fn run() {
                                     handle.update(cx, |_, window, _| window.is_window_active())
                                 })
                                 .unwrap_or(false);
-                            if !active {
+                            if active {
+                                overlay_for_events.lock().unwrap().was_active = true;
+                            } else if overlay_for_events.lock().unwrap().was_active {
                                 cx.update(|cx| overlay::close(&overlay_for_events, cx));
+                            } else {
+                                // 刚创建时系统可能还没把前台焦点交给我们；
+                                // 继续请求激活，等它真正激活过一次再启用失焦关闭。
+                                cx.update(|cx| {
+                                    let _ =
+                                        handle.update(cx, |_, window, _| window.activate_window());
+                                });
                             }
                         }
                     }

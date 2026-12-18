@@ -37,6 +37,9 @@ pub struct Overlay {
     pub saved_focus: Option<platform::SavedFocus>,
     pub store: Arc<Mutex<Store>>,
     pub paste: PasteState,
+    /// 本次唤出后是否真的拿到过前台焦点。用于跳过窗口刚创建时的失焦竞态，
+    /// 等真正激活过一次后，点击外部才能可靠触发自动关闭。
+    pub was_active: bool,
 }
 
 pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
@@ -46,6 +49,7 @@ pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
         saved_focus: None,
         store,
         paste: PasteState::default(),
+        was_active: false,
     }))
 }
 
@@ -97,6 +101,7 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     // 每次打开都在窗口创建前抓一次前台窗口，供双击粘贴后恢复焦点。
     state.saved_focus = platform::capture_focus();
     state.paste.reset(items);
+    state.was_active = false;
     drop(state);
 
     let overlay_for_build = o.clone();
@@ -123,18 +128,24 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     );
 
     let overlay_for_task = o.clone();
-    cx.spawn(async move |_cx| {
+    cx.spawn(async move |cx| {
         let result = task.await;
         let mut state = overlay_for_task.lock().unwrap();
         state.opening = false; // 成功/失败都要复位，否则热键永久失效
         match result {
-            Ok((handle, _)) => state.window = Some(handle),
+            Ok((handle, _)) => {
+                state.window = Some(handle);
+                drop(state);
+                // `WindowOptions::focus` 只是创建时的请求；再显式激活一次，
+                // 保证从其他应用唤出时面板真正拿到前台焦点，之后点击外部
+                // 才能可靠触发失焦自动关闭。
+                let _ = handle.update(cx, |_, window, _| window.activate_window());
+            }
             Err(error) => {
                 state.saved_focus = None;
                 eprintln!("打开剪贴板面板失败: {error:?}");
             }
         }
-        drop(state);
     })
     .detach();
 }
