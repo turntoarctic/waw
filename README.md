@@ -1,167 +1,269 @@
-# 桌面工具箱（gpui-hello）
+# Desktop Toolbox · 桌面工具箱
 
-一个基于 Rust、`gpui-kit`（GPUI + gpui-component）的桌面工具箱，当前完整实现的是 **Paste 风格的剪贴板管理** 和 **Open-Meteo 天气**；截图、OCR、密码管理仍是占位工具。
+**A keyboard-friendly, local-first clipboard manager and desktop widget board, built with Rust and GPUI.**
 
-工具箱主窗口是紧凑的手机小组件式看板：固定 `760×376`（不可缩小或放大），左上角是一张最大的天气卡（Open-Meteo，北京未来五天），右侧上下两张小卡是 OCR 和密码管理，底部是剪贴板与截图两张卡。**不显示左上角文字，也没有右上角窗口按钮，所有卡片内不再有任何按钮**：整张卡片就是点击目标，单击剪贴板卡打开剪贴板面板、单击天气卡刷新天气、单击其他卡片提示「仍在开发中」。顶部保留 12px 高的空白拖拽区域；窗口失去焦点会自动关闭，双击系统托盘图标重新唤出。窗口上下左右外边距和卡片间距统一为 12px，卡片内部 padding 为 10px。所有窗口（工具箱、剪贴板、设置 popover）以及窗口内的详情弹窗、右键菜单和颜色下拉统一使用 `16px` 圆角。三个顶层窗口用原生 `SetWindowRgn` 圆角区域按同一 16px 半径裁切客户区，圆角外直接透明，四角不会露出白色空白
+**用 Rust 与 GPUI 构建的、键盘友好的本地优先剪贴板管理器与桌面小组件看板。**
 
-![工具箱小组件面板](docs/screenshots/toolbox-widgets.png)
+[中文](#中文) · [English](#english) · [文档站 / Docs](https://turntoarctic.github.io/waw/) · [Releases](https://github.com/turntoarctic/waw/releases) · [Nightly](https://github.com/turntoarctic/waw/releases/tag/nightly)
 
-参考 Paste 演示视频重做的底部悬浮面板：暖灰的深色圆角窗口、彩色头部卡片与圆点分类标签。
+![桌面工具箱剪贴板面板](docs/screenshots/clipboard-overlay-main.png)
 
-![剪贴板面板](docs/screenshots/clipboard-overlay-main.png)
+---
 
-卡片头部的时间后会显示识别到的来源应用（如「刚刚 · Chrome」「1 分钟前 · 微信」）；旧记录或无法识别时仍只显示时间。详情窗口的元信息也会显示「来自 Chrome」：
+## 中文
 
-![显示来源应用的剪贴板卡片](docs/screenshots/clipboard-overlay-source-app.png)
+### 这是什么
 
-卡片还会自动识别更多实用子类型：颜色、邮箱、电话、路径和 JSON。识别使用整段文本匹配，命中后更换类型名、专属图标与头部配色：
+桌面工具箱把两件日常小事放在一起：一个按 `Alt+V` 就出现的剪贴板管理器，以及一个紧凑的小组件看板（天气、剪贴板统计，以及仍标注为占位的 OCR、密码管理和截图入口）。
 
-![自动识别颜色、邮箱、电话、路径与 JSON 的卡片](docs/screenshots/clipboard-overlay-smart-kinds.png)
+它完全在本地处理剪贴板历史：捕获到的文本、富文本 / HTML、链接和 PNG 图片保存在本机 SQLite 数据库。没有账号，也没有云端历史。
 
-搜索框未展开时直接键入字符或点击搜索图标，会展开蓝色描边的搜索框，分类标签收起为彩色圆点：
+### 主要功能
 
-![搜索展开状态](docs/screenshots/clipboard-overlay-search.png)
+- **捕获与去重**：后台监听剪贴板，支持纯文本、富文本 / HTML、链接、PNG 图片，重复内容合并更新时间。
+- **自动类型识别**：颜色、邮箱、电话、Windows / Unix 路径和 JSON 会显示对应的类型名、图标和配色；普通句子里出现这些片段不会误判。
+- **来源应用**：卡片头部在时间后显示识别到的来源（如「刚刚 · Chrome」），详情窗口显示「来自 Chrome」。两端都只能尽力识别，后台/延迟写入时可能缺失或不准确。
+- **搜索与分类**：输入即搜索；最多 12 种圆点颜色的自定义分类；「剪贴板」是未分类收件箱；支持拖拽移动、右键移动、级联删除分类及其中条目。
+- **键盘操作**：方向键选卡、`Enter` 复制、`Ctrl+Enter` 打开独立详情窗口、`Ctrl+P` 置顶、`Ctrl+D` 删除。搜索框聚焦时输入和编辑按键优先。
+- **独立详情窗口**：完整文本可滚动、可选中，支持 `Ctrl+C` 复制选中内容；也显示图片、类型、相对时间、来源、字符数或图片尺寸。
+- **设置 popover**：启动监听、失焦自动隐藏、回车复制后关闭窗口、清空历史和分类管理。
+- **小组件看板**：五天 Open-Meteo 天气（北京，点击刷新，30 分钟内存缓存）、剪贴板条数统计及监听状态；其余三个工具明确标为「开发中」。
+- **桌面集成**：全局 `Alt+V`、系统托盘、独立的设置与详情顶层窗口、16px 圆角。
+- **持久化**：SQLite 数据库自动迁移旧版结构（`pinned`、`source_app` 和分类表）。
 
-分类过多时标签条在可用宽度内横向滚动（滚轮可横向滚动，切换/新增分类会自动滚到当前项），`+` 与 `…` 固定在右侧：
+### 下载与安装
 
-![分类过多时的横向滚动](docs/screenshots/clipboard-overlay-many-categories.png)
+从 [GitHub Releases](https://github.com/turntoarctic/waw/releases) 下载：
 
-点击分类行最右侧的 `+` 新增分类时，会直接在该位置出现改名输入框（回车或失焦保存）；右侧是一个颜色下拉按钮（当前圆点 + 向下箭头），点击后展开 12 种颜色的两行浮层：
+| 平台 | 发布文件 | 状态 |
+| --- | --- | --- |
+| Windows x64 | `gpui-hello-windows-x86_64.zip`（解压后运行 `gpui-hello.exe`） | 已验证主平台（Windows 11 24H2） |
+| macOS arm64 | `gpui-hello-macos-arm64.tar.gz`（解压后运行 `gpui-hello`） | 共享源码与原生桥接已实现，尚未在 Mac 实机完整验收 |
 
-![新建分类内联改名与颜色下拉](docs/screenshots/category-color-dropdown.png)
+- **Nightly**：每次推送到 `master`，Release 工作流会刷新名为 [`nightly`](https://github.com/turntoarctic/waw/releases/tag/nightly) 的预发布资产。
+- **版本发布**：推送 `v*` 标签，例如：
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+- 每个 Release 都附带 `SHA256SUMS.txt`。构建目前未签名，Windows SmartScreen 或 macOS Gatekeeper 可能提示未知开发者。
 
-设置 popover 的编辑行同样使用颜色下拉按钮；点开后在浮层中选择 12 种颜色，选中后浮层关闭并立即持久化：
-
-![设置 popover 中展开的颜色下拉](docs/screenshots/category-color-dropdown-settings.png)
-
-右键卡片会打开操作菜单，可查看详情、通过「移动」选择目标分类，或直接「删除」当前条目：
-
-![卡片右键菜单](docs/screenshots/clipboard-card-context-menu.png)
-
-![移动卡片到分类](docs/screenshots/clipboard-card-move-menu.png)
-
-分类较多时，「移动」菜单会限制最大高度并滚动自定义分类列表；顶部显示分类总数和「滚动查看更多」提示，「剪贴板」及菜单标题固定在上方，滚轮可一直滚到最后创建的分类：
-
-![分类较多时可滚动的移动菜单](docs/screenshots/clipboard-card-move-menu-scrolled.png)
-
-详情现在打开为独立的详情窗口，显示完整文本（可滚动）/ 图片以及类型、时间、字数或尺寸、置顶状态：
-
-![独立卡片详情窗口](docs/screenshots/clipboard-card-detail.png)
-
-拖动卡片时会用整张 200×180 卡片作为预览（预览位于指针下方 12px，不遮住顶部分类标签）；悬停到可投放的分类上时，该标签会出现明显高亮和蓝色光晕，松手后卡片立即从当前「剪贴板」列表消失：
-
-![整卡拖动预览](docs/screenshots/clipboard-card-drag.png)
-
-![拖到分类标签上的投放高亮](docs/screenshots/clipboard-card-drag-hover.png)
-
-剪贴板窗口右上角的 `…` 会打开一个独立的透明 **popover 窗口**，锚定在按钮附近；它不是设置主窗口，也能超出剪贴板窗口边界。由于剪贴板窗口贴近屏幕底部，空间不足时会自动翻到按钮上方。内含启动监听、失焦自动隐藏、回车复制后关闭窗口，以及分类管理（重命名或删除自定义分类）：
-
-![独立透明设置 popover](docs/screenshots/category-settings.png)
-
-删除自定义分类时会**连该分类下的卡片数据一起删除**：SQLite 的 `items`、`item_categories` 和 `categories` 在同一事务里清理，界面显示「已删除分类及其中的 N 条数据」。其他分类和未归类「剪贴板」里的条目不受影响；删除不可恢复。
-
-![删除分类后同步删除分类内卡片](docs/screenshots/category-delete-cascade.png)
-
-设置窗口增高到 `360×480`：分类很多时，上方的开关、分类管理标题和底部状态固定不动，只有中间的分类列表滚动；超过 5 个分类时标题右侧显示「共 N 个 · 滚动查看更多」。如下是 22 个分类时滚动后的列表：
-
-![设置窗口分类多时的滚动列表](docs/screenshots/category-settings-many-scrolled.png)
-
-按 `Enter` 复制后会在卡片区底部显示绿色「复制成功」提示：
-
-![回车复制成功提示](docs/screenshots/clipboard-overlay-copy-success.png)
-
-## 已有能力
-
-- 后台监听剪贴板，支持纯文本、富文本/HTML、链接、图片，并自动识别**颜色、邮箱、电话、路径、JSON** 等实用子类型；SQLite 持久化、重复内容去重
-- 自动记录**来源应用**：轮询确认新剪贴板内容后，优先读取剪贴板所有者窗口，取不到时退回当前前台窗口，再按进程可执行文件名识别（常见应用映射为 Chrome / Microsoft Edge / VS Code / 微信 / 记事本等友好名称）。卡片头部时间后显示来源，如「刚刚 · Chrome」；详情元信息显示「来自 Chrome」。旧记录或无法识别时不显示来源。Windows 剪贴板本身不持久保存来源，这一信息是捕获时的尽力识别：后台/延迟写入、快速切换前台或提权进程可能识别失败或落到实际处理剪贴板写入的应用
-- 后台轮询的读取与回车/双击的写回共用同一把进程内剪贴板锁，图片回写不会与采样互相抢占；PNG 图片可正常写回剪贴板
-- 应用图标来自根目录 `icon.png`：同一份图标用于 exe/资源管理器、任务栏与 Alt+Tab 窗口图标、系统托盘（Windows 资源 ID 1 由 `build.rs` 编入）
-- 工具箱窗口：固定大小不缩放、无标题文字、无窗口按钮、卡片内也无按钮；左侧最大天气卡、右侧 OCR / 密码管理、底部剪贴板 / 截图，全部整卡可点。天气卡请求 Open-Meteo 展示北京**未来五天**（今天、明天、后天 + 星期标签，含天气图标、最高/最低温、日期），单击强制刷新；天气结果在应用常驻托盘期间缓存 30 分钟，关闭再打开工具箱窗口会直接复用缓存、不重复请求，过期或单击天气卡时才重新请求；剪贴板卡显示统计和监听状态，单击打开面板；其余三张卡单击显示对应「仍在开发中」提示。窗口拿到过焦点后一旦失焦直接关闭（应用继续常驻托盘），**双击系统托盘图标**或托盘菜单「打开工具箱」会重新唤出/重建窗口
-- `Alt+V` 在主显示器底部居中唤出暖色圆角悬浮窗口，底边距屏幕底部 10px；生产窗口使用顶层 PopUp（Windows 上 `WS_EX_TOPMOST`），层级最高，覆盖任务栏区域也不被遮挡；入场从底向上滑入、失焦自动隐藏
-- 暖灰深色背景覆盖四个顶层窗口：暖炭灰面板 `PANEL = 0x322E2AB8`（约 72% alpha），工具箱外壳 `SHELL` 相同，设置 / 详情窗口 `WINDOW_SURFACE = 0x37312CCC`，卡片正文 `CARD_BODY = 0x3A332EE6`；搜索框、按钮、选中胶囊和边框改用带蓝调的低 alpha 白色（`SEARCH_BG = 0xFFE5CC14`、`SURFACE_3 = 0xFFE5CC1F`、`ACTIVE_PILL_BG = 0xFFE5CC29`、`PANEL_BORDER = 0xFFE5CC40`），强调蓝调亮为 `ACCENT = 0x2B9CFFFF`。文字为冷调浅灰白，卡片彩色头部和图标保持彩色。当前稳定版本不启用整窗透明/颜色键，避免文字和卡片变淡、圆角异常。
-- 窗口宽度约为屏幕宽度的 98%，窗口高 282px；顶部导航栏收紧到 42px（搜索框 `292×32`），栏内保留 6px 上边距使搜索按钮不贴近窗口顶部；卡片区域左右内边距 20px、上 18px、下 42px（底部同时给 toast 留位置）；卡片固定 200×180px、横向间距 10px，当前屏幕下 7 张完整卡片仍能完整显示一行，可用方向键自动滚动到选中项
-- 所有卡片固定为 200×180px（不伸缩、不随类型或内容变高变宽）；超出卡片的正文、长链接、图片和底部信息会被裁切或省略；卡片按类型使用高饱和彩色头部（链接有绿/蓝/橙/黑变体，文本黄/橙、富文本橙/黄、图片红/粉，颜色紫、邮箱天蓝、电话绿、路径灰蓝、JSON 粉），头部含类型、相对时间（有来源时如「刚刚 · Chrome」）、来源应用名称和图标，正文为文本、链接预览或图片缩略图，底部显示字符数、图片尺寸或链接域名
-- **自动子类型识别**（`ClipKind`）：整段文本恰好是颜色（`#RGB/#RRGGBB/#RRGGBBAA` 或 `rgb()/rgba()/hsl()/hsla()`）、邮箱、电话（7–15 位数字，可含 `+ - ( ) .` 分隔）、路径（`C:\...`、UNC `\\server\...`、`/...`、`~/...`）或 JSON 对象/数组时，卡片头部显示对应的类型名和专属图标/颜色；普通句子中出现这些片段不会误判为子类型。搜索框输入「颜色」「邮箱」「电话」「路径」「JSON」等类型名可筛出对应卡片
-- 图片卡片的图片主体和图片元素自身都按底部圆弧裁切，图片填满时左下角、右下角同样跟随卡片圆角
-- 唤出面板时显式 `activate_window()` 让剪贴板窗口拿到前台焦点；窗口首次激活前有失焦保护，拿到过焦点后点击外部即自动关闭
-- 默认**没有内置类型分类，只有一个「剪贴板」分类**；它是**未分类收件箱**，只显示尚未移入自定义分类的条目，卡片移入自定义分类后会立即从「剪贴板」列表消失。当前分类用蓝底白字胶囊，选中的卡片用 3px 蓝边 + 柔和蓝色外发光，明显区别于未选中项。未搜索时为「搜索图标 + 分类标签条 + 最右侧加号」，右上角另有 `…`。自定义分类支持从 12 种颜色（绿 / 红 / 橙 / 蓝 / 紫 / 青绿 / 粉 / 黄 / 靛 / 青柠 / 天蓝 / 灰蓝）中选择圆点颜色：新增时的行内编辑器与 popover 的编辑行都使用**颜色下拉按钮**（当前圆点 + 向下箭头），点开后是一个两行六列的浮动 popover，内含带选中勾的 12 色圆点；选择后以 palette index 存入 SQLite `categories.color`，旧库迁移按原 `id % 4` 保持原色
-- 分类过多时只滚动中间的自定义分类条（行内滚轮），**搜索按钮和「剪贴板」标签始终固定在最左侧**，`+` 和 `…` 固定在最右侧；添加 / 点击分类或 Ctrl+←/→ 切换后会自动把当前分类滚入可视区。点最右侧加号会新建一个**空分类**（不复制当前可见条目），自动切换到新分类并在分类行直接显示输入框：按回车或失去焦点即保存名称（空名回退「新分类」，重名自动追加序号）；分类和成员关系持久化到 SQLite，全文搜索可叠加
-- 剪贴板卡片支持**拖动**：按住并拖动时跟随鼠标的是**整张 200×180 的卡片预览**（沿用当前卡片的内容、颜色、缩略图和选中描边），预览整体位于指针下方 12px，避免挡住顶部分类标签；拖到任意自定义分类或「剪贴板」标签上时，该标签会高亮（非当前标签浅蓝底 + 蓝色描边，当前标签蓝底白边）并带蓝色光晕，提示这里是投放目标。松手后该条目立刻从当前列表消失并按目标分类移动；拖回「剪贴板」会清掉它的自定义分类归属。一个条目最多只属于一个自定义分类，移动会同时清理旧成员关系。搜索展开态的分类圆点同样是投放目标并带拖拽悬停高亮。右键卡片打开菜单：可以「查看详情」，也可以点「移动」再选择目标分类（同样包括「剪贴板」），或点击红色「删除」直接移除该条目（同步从 SQLite、当前列表和分类成员中删除）
-- 「查看详情」或 `Ctrl+Enter` 会**新开一个独立的顶层详情窗口**（居中的 `760×560` 逻辑像素，无系统标题栏，16px 圆角；按住顶部标题区域可拖动窗口），展示完整文本（可滚动）或图片，以及类型、相对时间、字符数/图片尺寸、置顶状态；正文使用 `SelectableText`，支持鼠标拖选/双击选词后按 `Ctrl+C` 复制选中文字。右上角 X、`Esc` 或窗口失去焦点时关闭并回到剪贴板。详情窗口打开期间不会触发剪贴板的失焦关闭
-- 剪贴板窗口右上角有 `…`：点击打开独立的透明 popover 窗口（锚定按钮；屏幕底部空间不足时翻到按钮上方，可超出剪贴板窗口边界），包含启动监听、失焦自动隐藏、回车复制后关闭窗口、清空剪贴板历史与分类管理；分类可重命名或删除，删除会连该分类下的卡片数据一起删除
-- 分类标签的内边距更紧、高度收到 28px（搜索态圆点按钮 24px）；展开的搜索框 `292×32`（比原来的 438px 缩短三分之一）。操作反馈都有短促动画：面板入场 220ms 淡入上滑；切换分类 / 搜索 / 筛选或新增、删除、移动、置顶后卡片区 160ms 淡入上滑；选中卡片 190ms 蓝色光晕脉冲（不位移，避免顶部被滚动容器裁切）；顶部栏在分类或搜索态变化时 170ms 淡入；复制成功 toast 210ms 淡入并从下向上滑入；右键菜单和颜色下拉 140ms 淡入；设置窗口 210ms、设置分类行 160ms、详情窗口 220ms 入场动画；底部快捷键提示条已隐藏
-- `…` 设置 popover：独立透明顶层窗口（`WindowKind::PopUp`，图标/标题栏都没有），不与剪贴板窗口共用裁切边界；含「启动监听」「失焦自动隐藏」「回车复制后关闭窗口」三个开关与分类管理。监听开关与工具箱卡片共享同一个暂停标志，切换后两处状态同步；auto-close 开关会直接影响主事件循环的失焦关闭行为；Enter 关闭开关保存在 SQLite `settings` 表。Popover 打开期间会暂停对剪贴板窗口的失焦关闭；关闭后恢复并重新激活剪贴板窗口
-- 单条置顶（持久化）、单条删除、清空历史、收藏优先排序、按需加载更早历史（每页 100 条）
-- 回车把当前项写回剪贴板；默认保持打开并提示「复制成功」。在剪贴板设置里打开「回车复制后关闭窗口」后，复制成功后立即收起面板（设置持久化到 SQLite `settings` 表）
-
-## 面板快捷键
+### 快捷键
 
 | 操作 | 按键 |
 | --- | --- |
-| 逐条选择（搜索框未聚焦时） | `←` / `→`（`Home` / `End` 首尾） |
-| 切换分类 | `Ctrl+←` / `Ctrl+→`（即使搜索框聚焦也生效） |
-| 直选第 1–9 项（搜索框未聚焦时） | `Ctrl+1..9` |
-| 复制当前项并提示「复制成功」 | `Enter` 或双击卡片（复制行为一致） |
-| 预览当前项详情 | `Ctrl+Enter`（搜索框聚焦时也生效） |
-| 置顶 / 取消置顶（搜索框未聚焦时） | `Ctrl+P` |
-| 删除当前项（搜索框未聚焦时） | `Ctrl+D` |
-| 搜索 | 点击搜索图标或直接键入字符展开；`Esc` 先清空搜索词，再收起搜索框，再关闭面板 |
+| 唤出 / 收起剪贴板面板 | `Alt+V` |
+| 逐条选择（搜索框未聚焦） | `←` / `→`，`Home` / `End` 首尾 |
+| 切换分类 | `Ctrl+←` / `Ctrl+→` |
+| 直选第 1–9 项 | `Ctrl+1..9` |
+| 复制当前项并写回剪贴板 | `Enter` 或双击卡片 |
+| 打开详情窗口 | `Ctrl+Enter` |
+| 置顶 / 取消置顶 | `Ctrl+P` |
+| 删除当前项 | `Ctrl+D` |
+| 展开搜索 | 点击搜索图标或直接输入字符；`Esc` 逐级清空 / 收起 / 关闭 |
 
-> 搜索框聚焦时，输入和编辑优先：`←/→`、`Home/End`、`Delete`、`Ctrl+D`、`Ctrl+P` 等按键只作用于搜索文本，不会误触发卡片导航、置顶或删除；只有 `Ctrl+←/→` 仍保留为切换分类、`Enter` 为复制选中项、`Ctrl+Enter` 为预览详情、`Esc` 为逐级退出。退出搜索框后上述卡片快捷键恢复。
+### 从源码运行
 
-## 项目结构
+需要稳定版 Rust 工具链与对应平台的 C/C++ 构建环境（Windows：MSVC Build Tools；macOS：Xcode Command Line Tools）。
 
-```text
-build.rs                 把 assets/icon.ico 编入 Windows exe 图标资源（来自 icon.png）
-icon.png                 应用图标源文件
-assets/icon.ico          由 icon.png 生成的多尺寸 ICO（16–256px）
-src/
-  main.rs                 入口，只保留模块声明
-  app/
-    mod.rs                应用装配、主窗口、热键、托盘、后台事件桥
-    tray.rs               托盘菜单
-    dev.rs                仅调试构建启用的自动化验收开关
-  clipboard.rs            剪贴板稳定采样、类型归一、去重哈希
-  store.rs                SQLite 持久化（含旧库迁移、自定义分类与成员）
-  platform.rs             剪贴板多格式写回与来源应用识别（Windows Win32 / macOS AppKit 两个实现）
-  overlay.rs              置顶快捷窗口的创建与显隐生命周期
-  toolbox.rs              工具箱小组件看板（无标题无按钮 + 剪贴板 / 天气等五张小组件）
-  weather.rs              Open-Meteo 五天天气请求、解析与 30 分钟内存缓存
-  paste/
-    mod.rs                面板根视图、搜索框订阅、窗口构造
-    layout.rs             面板/卡片/分页尺寸常量
-    model.rs              纯状态：类型识别、筛选、搜索、排序、选中、时间与元信息
-    actions.rs            状态变更 + Store/系统剪贴板副作用 + 键盘路由
-    view.rs               只做视图快照与布局编排
-    thumbs.rs             图片缩略图懒加载缓存（失败也缓存）
-    components/
-      header.rs           分类胶囊/圆点、展开搜索框
-      settings_popover.rs 独立透明设置 popover 视图：监听/失焦/回车关闭开关与分类管理
-      clip_card.rs        彩色头部横向卡片（文本/链接/图片预览）
-      toast.rs            复制成功 / 写入失败的浮动提示条
-      empty_state.rs      空历史/无搜索结果/空分类
-  ui/
-    theme.rs              暖灰深色主题令牌、卡片头部色板与渐变辅助
-    widgets.rs            共享小组件：图标、次按钮
-```
-
-设计说明见 [Paste 式剪贴板面板改版说明](docs/clipboard-paste-redesign.md)。
-
-## 跨平台状态
-
-**目前不是所有功能都已跨平台验收。** Windows 是已验证主平台；macOS 已补齐剪贴板文本/富文本写回和来源应用识别（`NSWorkspace.frontmostApplication`），其余 UI 与业务逻辑大多为共享 Rust 代码，但本次没有在 Mac 上编译和运行。详细矩阵与已知缺口见 [Windows / macOS 兼容性](docs/cross-platform.md)。
-
-macOS 来源识别尤其需要注意：macOS 没有 `GetClipboardOwner` 等价 API，只能在轮询捕获到剪贴板变化时取**最前台应用**，所以后台写入或快速切换可能归错来源；Windows 则优先使用剪贴板所有者窗口。两端都无法保证 100% 识别。
-
-## 开发与验证
-
-```powershell
-cargo fmt
-cargo test
-cargo build
+```bash
+git clone https://github.com/turntoarctic/waw.git
+cd waw
 cargo run
 ```
 
-数据库默认位于系统应用数据目录下的 `gpui-toolbox/toolbox.db`。旧版数据库启动时会原地补上 `pinned` 和 `source_app` 列，不丢失已有历史（旧记录的来源为空）。
+开发与验证命令：
 
-开发时可设置 `GPUI_TOOLBOX_DATA_DIR` 指向隔离目录，避免调试读写真实剪贴板历史。`app/dev.rs` 中的其余开关只在 debug 构建生效，用来做可复现的界面自动化验收，不影响正常启动。
+```bash
+cargo fmt --check
+cargo test
+cargo clippy --all-targets
+cargo build
+```
+
+本地打包（Windows PowerShell / macOS bash）：
+
+```powershell
+./scripts/package-windows.ps1
+```
+
+```bash
+./scripts/package-macos.sh
+```
+
+数据默认保存在系统应用数据目录的 `gpui-toolbox/toolbox.db`。开发时可设置 `GPUI_TOOLBOX_DATA_DIR` 指向隔离目录，避免读写真实剪贴板历史。`src/app/dev.rs` 中的调试开关仅在 debug 构建生效。
+
+### 自动构建与发布
+
+`.github/workflows/release.yml` 在以下时机自动打包：
+
+- **推送到 `master`**：构建 Windows 与 macOS 资产，创建或更新 `nightly` 预发布；
+- **推送 `v*` 标签**：创建或更新正式 Release，并自动生成发布说明；
+- **手动触发**：Actions 页面的 `workflow_dispatch`。
+
+每个平台的 job 在原生 runner 上执行 `cargo build --release --locked`，再调用 `scripts/package-windows.ps1` 或 `scripts/package-macos.sh` 产出压缩包。发布 job 汇总资产并生成、上传 `SHA256SUMS.txt`。该流程需要仓库的 Actions 允许 `GITHUB_TOKEN` 写入内容（workflow 已声明 `contents: write`）。
+
+### 文档站
+
+GitHub Pages 站点源码位于 [`docs/`](docs/index.html)，由 `.github/workflows/pages.yml` 在推送到 `master` 时自动部署：
+
+**<https://turntoarctic.github.io/waw/>**
+
+站点包含中英切换、功能与截图、快捷键、下载说明、平台支持和开发/发布流程。更深入的设计文档：
+
+- [Paste 式剪贴板面板改版说明（中文）](docs/clipboard-paste-redesign.md)
+- [Windows / macOS 兼容性（中文）](docs/cross-platform.md)
+
+> 首次部署时，如果 Pages 尚未启用，请在仓库 `Settings → Pages → Build and deployment` 把 Source 设为 **GitHub Actions** 后重新运行 `Deploy docs to GitHub Pages`。workflow 中的 Pages action 也会尝试自动启用。
+
+### 跨平台状态与已知限制
+
+- **Windows 是当前已验证主平台**：Windows 11 24H2，`cargo test`、clippy、格式化和构建均通过。
+- **macOS**：共享版 UI、SQLite、轮询逻辑以及原生剪贴板写回/来源识别代码已实现；这台 Windows 开发机无法完成 macOS 的完整编译与实机验证，详见 [跨平台矩阵](docs/cross-platform.md)。Release 中会提供 macOS arm64 资产，但属于实验性、未签名。
+- **背景**：当前稳定版本是暖炭灰色、不透明的深色主题，卡片头部保留彩色。系统亚克力模糊与只透背景的透明窗口方案在这台 Windows 机器上未能可靠工作，已回退；macOS vibrancy 尚未验证。
+- **来源识别不是精确协议**：两端都是尽力而为，无法保证所有应用与输入方式都能识别。
+
+### 项目结构
+
+```text
+src/                       Rust 应用源码
+  app/                     应用装配、托盘、热键、事件桥
+  paste/                   剪贴板面板：布局、状态、动作、卡片与浮层组件
+  toolbox.rs               桌面小组件看板
+  clipboard.rs             剪贴板采样与类型识别
+  store.rs                 SQLite 持久化与迁移
+  platform.rs              Windows / macOS 原生桥接
+  ui/theme.rs              暖炭灰深色主题令牌
+docs/                      GitHub Pages 静态站点与截图
+scripts/                   发布打包脚本
+.github/workflows/         Release 与 Pages 工作流
+```
+
+---
+
+## English
+
+### What is it
+
+Desktop Toolbox combines two everyday tools: a clipboard manager that appears with `Alt+V`, and a compact widget board (five-day weather, clipboard stats, plus OCR, password manager and screenshot entries that are clearly marked as work in progress).
+
+Clipboard history is entirely local: captured text, rich text / HTML, links and PNG images live in a local SQLite database. There is no account and no cloud clipboard history.
+
+### Highlights
+
+- **Capture & dedupe**: a background poller captures plain text, rich text / HTML, links and PNG images, merging repeated items and refreshing their timestamp.
+- **Smart type detection**: colors, emails, phone numbers, Windows / Unix paths and JSON receive their own type name, icon and header palette — without misclassifying fragments inside normal prose.
+- **Source app**: card headers append the detected source (for example “just now · Chrome”) and the detail window shows “from Chrome”. Detection is best-effort on both platforms and can be missing or inaccurate for background or delayed writers.
+- **Search & categories**: type-to-search, up to 12 dot colors for custom categories, “Clipboard” as the uncategorized inbox, drag-to-file, a context-menu move flow and cascade deletion of a category’s items.
+- **Keyboard first**: arrow keys move cards, `Enter` copies, `Ctrl+Enter` opens a separate detail window, `Ctrl+P` pins and `Ctrl+D` deletes. Typing in the search field takes precedence for editing keys.
+- **Separate detail window**: scrollable, selectable full text with `Ctrl+C` support, plus images, type, relative time, source, character count or image dimensions.
+- **Settings popover**: start monitoring, hide on focus loss, close after copying with Enter, clear history and manage categories.
+- **Widget board**: five-day Open-Meteo forecast (Beijing, click to refresh, 30-minute in-memory cache), clipboard counts and monitoring status; the three unfinished tools are explicitly labelled as in development.
+- **Desktop integration**: global `Alt+V`, system tray, dedicated top-level settings and detail windows, and 16 px rounded corners.
+- **Persistence**: SQLite with in-place migration for older schemas (`pinned`, `source_app` and the category tables).
+
+### Download
+
+Get the latest files from [GitHub Releases](https://github.com/turntoarctic/waw/releases):
+
+| Platform | Release file | Status |
+| --- | --- | --- |
+| Windows x64 | `gpui-hello-windows-x86_64.zip` (unzip, run `gpui-hello.exe`) | Verified primary platform (Windows 11 24H2) |
+| macOS arm64 | `gpui-hello-macos-arm64.tar.gz` (extract, run `gpui-hello`) | Shared sources and native bridges implemented; not yet fully tested on a Mac |
+
+- **Nightly**: every push to `master` refreshes a pre-release called [`nightly`](https://github.com/turntoarctic/waw/releases/tag/nightly).
+- **Versioned release**: push a `v*` tag, for example:
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+- Every release includes `SHA256SUMS.txt`. Builds are not code-signed yet, so Windows SmartScreen or macOS Gatekeeper may warn about an unknown developer.
+
+### Keyboard shortcuts
+
+| Action | Keys |
+| --- | --- |
+| Show / hide the clipboard panel | `Alt+V` |
+| Move selection (search field unfocused) | `←` / `→`, `Home` / `End` for ends |
+| Switch category | `Ctrl+←` / `Ctrl+→` |
+| Jump to item 1–9 | `Ctrl+1..9` |
+| Copy current item back to the clipboard | `Enter` or double-click |
+| Open the detail window | `Ctrl+Enter` |
+| Pin / unpin | `Ctrl+P` |
+| Delete current item | `Ctrl+D` |
+| Open search | Click the magnifier or just start typing; `Esc` clears, collapses, then closes |
+
+### Run from source
+
+You need a stable Rust toolchain and the platform C/C++ build environment (Windows: MSVC Build Tools; macOS: Xcode Command Line Tools).
+
+```bash
+git clone https://github.com/turntoarctic/waw.git
+cd waw
+cargo run
+```
+
+Checks and local packaging:
+
+```bash
+cargo fmt --check
+cargo test
+cargo clippy --all-targets
+cargo build
+```
+
+```powershell
+./scripts/package-windows.ps1
+```
+
+```bash
+./scripts/package-macos.sh
+```
+
+The database defaults to `gpui-toolbox/toolbox.db` under the system application-data directory. Set `GPUI_TOOLBOX_DATA_DIR` to an isolated folder while developing. Debug-only switches in `src/app/dev.rs` are compiled out of release builds.
+
+### Automated packages and releases
+
+`.github/workflows/release.yml` packages automatically:
+
+- **Push to `master`** — builds Windows and macOS assets and creates or updates the `nightly` pre-release;
+- **Push a `v*` tag** — creates or updates a versioned release with generated release notes;
+- **Manual run** — the Actions page’s `workflow_dispatch`.
+
+Each platform job runs `cargo build --release --locked` on a native runner and then calls `scripts/package-windows.ps1` or `scripts/package-macos.sh`. The publish job collects the assets, creates `SHA256SUMS.txt`, and uploads everything with the GitHub CLI. The workflow declares `contents: write` so `GITHUB_TOKEN` can create the release and tag.
+
+### Documentation site
+
+The GitHub Pages source lives in [`docs/`](docs/index.html) and is deployed by `.github/workflows/pages.yml` on every push to `master`:
+
+**<https://turntoarctic.github.io/waw/>**
+
+The site includes a language switch, features and screenshots, shortcuts, downloads, platform status, and development/release notes. Deeper design documents (Chinese):
+
+- [Clipboard panel redesign notes](docs/clipboard-paste-redesign.md)
+- [Windows / macOS compatibility](docs/cross-platform.md)
+
+> On the first deployment, if Pages is not enabled yet, set `Settings → Pages → Build and deployment → Source` to **GitHub Actions** and re-run `Deploy docs to GitHub Pages`. The Pages action also attempts to enable it automatically.
+
+### Platform notes and known limits
+
+- **Windows is the verified platform**: Windows 11 24H2, with `cargo test`, clippy, formatting and build passing.
+- **macOS**: shared UI, SQLite, polling, and native clipboard write-back / source detection code are implemented. Full compilation and on-device validation could not be done on this Windows development machine; see the [platform matrix](docs/cross-platform.md). The macOS arm64 release asset is experimental and unsigned.
+- **Background**: the stable look is a warm-charcoal, opaque dark theme with colorful card headers. System acrylic blur and background-only transparent windows did not work reliably on the test Windows machine and were rolled back; macOS vibrancy is untested.
+- **Source detection is best-effort**, not a protocol guarantee. Some applications and background writers will be missing or misattributed.
+
+### Project layout
+
+```text
+src/                      Rust application sources
+  app/                    Assembly, tray, hotkey and event bridge
+  paste/                  Clipboard panel: layout, state, actions, cards and popovers
+  toolbox.rs              Desktop widget board
+  clipboard.rs            Clipboard sampling and type detection
+  store.rs                SQLite persistence and migrations
+  platform.rs             Windows / macOS native bridges
+  ui/theme.rs             Warm charcoal dark-theme tokens
+docs/                     GitHub Pages static site and screenshots
+scripts/                  Release packaging scripts
+.github/workflows/        Release and Pages workflows
+```

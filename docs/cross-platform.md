@@ -25,7 +25,7 @@
 | 来源应用识别 | `GetClipboardOwner` → 前台窗口 → 进程 exe 名（带友好名称映射） | `NSWorkspace.frontmostApplication` → `NSRunningApplication.localizedName`（无本地化名时用 `bundleIdentifier`） |
 | 自身写回不识别为自己 | 比较窗口 PID 与当前进程，是则返回 `None` | 比较 `frontmostApplication` 与 `NSRunningApplication.currentApplication()`，是则返回 `None` |
 | 圆角原生裁切 | `window_shape.rs` 用 `SetWindowRgn` | 非 Windows 分支为空操作；依赖透明窗口 + 根视图 `rounded(16px)`，待 Mac 视觉验证 |
-| 窗口模糊背景 | Windows 当前为稳定的不透明冷调深色主题（深海蓝灰）；DWM 模糊属性存在但在本机没有可见效果，整窗透明/颜色键方案已回退 | 无对应 vibrancy 实现；macOS 的透明窗口与原生毛玻璃未实机验证 |
+| 窗口模糊背景 | Windows 当前为稳定的不透明暖调深色主题（暖炭灰）；DWM 模糊属性存在但在本机没有可见效果，整窗透明/颜色键方案已回退 | 无对应 vibrancy 实现；macOS 的透明窗口与原生毛玻璃未实机验证 |
 | 应用图标 / 打包 | `build.rs` 用 `winresource` 嵌入 ICO | 未配置 `.app` 包、`Info.plist`、`.icns`；构建脚本的 Windows 资源块由 `cfg(target_os = "windows")` 跳过 |
 | 全局 `Alt+V`、托盘、失焦自动隐藏 | 已验收 | 共用 GPUI / `global-hotkey` / `tray-icon` 代码，待 Mac 实机验证系统权限与前台焦点行为 |
 
@@ -45,6 +45,6 @@ Windows 和 macOS 都没有“剪贴板历史里永久保存来源”的标准�
 
 1. 用 macOS Rust 目标实际 `cargo check` / `cargo build`。本次只完成了 Windows 构建和测试。已安装 `x86_64-apple-darwin` 标准库并尝试主项目 `cargo check --target x86_64-apple-darwin`，但检查在依赖 `ring` 的 C 构建脚本处停止（当前 Windows 开发机没有可用的 macOS C 编译器 `cc`）；尚未进入主项目的类型检查，更未在 Mac 上链接或真机运行。为单独验证新增桥接，已用最小临时 crate 对 **同一份** `NSWorkspace`/`NSRunningApplication` 源码和 `arboard::Clipboard::set_html/set_text` 做 `cargo check --target x86_64-apple-darwin` 并通过；这不等于完整应用已通过 macOS 编译，完整 macOS 构建仍待 Mac 或交叉 C 工具链验收。
 2. 在 Mac 上验证 `NSWorkspace.frontmostApplication` 在轮询线程中调用是否稳定，以及来源名是否正确（若需更严格可把来源捕获移到 App 主线程的事件桥）。
-3. 验证设置/详情弹窗在 macOS 上的圆角、透明背景、拖动、焦点与失焦关闭；Windows 暂以冷调深色不透明背景为稳定版本，毛玻璃未实现。
+3. 验证设置/详情弹窗在 macOS 上的圆角、透明背景、拖动、焦点与失焦关闭；Windows 暂以暖调深色不透明背景为稳定版本，毛玻璃未实现。
 4. 验证全局热键、托盘图标、`WindowKind::PopUp` 的顶层层级，以及是否需要在 macOS 设置 `LSUIElement` / accessory activation policy 来隐藏 Dock 图标（目前没有 `.app` 打包配置）。
 5. 补齐 macOS 图标与打包（`Info.plist`、`icns`、签名/权限），再做发布。

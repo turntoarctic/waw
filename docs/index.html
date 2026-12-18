@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>桌面工具箱 · 剪贴板管理器与小组件看板</title>
+  <meta name="description" content="桌面工具箱是一款用 Rust 和 GPUI 构建的本地优先剪贴板管理器与桌面小组件看板。Desktop Toolbox is a local-first clipboard manager and widget board built with Rust and GPUI.">
+  <meta name="theme-color" content="#14110f">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="桌面工具箱 · Desktop Toolbox">
+  <meta property="og:description" content="把剪贴板放在手边。A local-first clipboard manager and widget board for Windows and macOS.">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    try {
+      var savedLanguage = localStorage.getItem("desktop-toolbox-language");
+      if (savedLanguage === "en" || savedLanguage === "zh") document.documentElement.dataset.lang = savedLanguage;
+    } catch (_) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main"><span lang="zh">跳到正文</span><span lang="en">Skip to content</span></a>
+
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="index.html" aria-label="Desktop Toolbox home">
+        <img src="assets/icon.png" width="30" height="30" alt="">
+        <span lang="zh">桌面工具箱</span><span lang="en">Desktop Toolbox</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#features"><span lang="zh">功能</span><span lang="en">Features</span></a>
+        <a href="#gallery"><span lang="zh">截图</span><span lang="en">Gallery</span></a>
+        <a href="#shortcuts"><span lang="zh">快捷键</span><span lang="en">Shortcuts</span></a>
+        <a href="#install"><span lang="zh">安装</span><span lang="en">Install</span></a>
+        <a href="#platforms"><span lang="zh">平台支持</span><span lang="en">Platforms</span></a>
+        <a href="#develop"><span lang="zh">开发</span><span lang="en">Develop</span></a>
+      </nav>
+      <div class="nav-actions">
+        <button class="lang-button" type="button" data-language-toggle aria-label="Switch to English" aria-pressed="false">
+          <span lang="zh">EN</span><span lang="en">中文</span>
+        </button>
+        <a class="btn ghost" href="https://github.com/turntoarctic/waw" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <span class="eyebrow"><span lang="zh">Rust · GPUI · 本地优先</span><span lang="en">Rust · GPUI · Local first</span></span>
+        <h1>
+          <span lang="zh">把剪贴板，<br>放在手边。</span>
+          <span lang="en">Your clipboard,<br>close at hand.</span>
+        </h1>
+        <p class="lead">
+          <span lang="zh">桌面工具箱是一款用 Rust 与 GPUI 构建的剪贴板管理器和桌面小组件看板。按下 Alt+V，最近复制的文字、链接、富文本和图片就会排成一条卡片流。</span>
+          <span lang="en">Desktop Toolbox is a clipboard manager and widget board built with Rust and GPUI. Press Alt+V and your latest text, links, rich text and images appear as a flowing row of cards.</span>
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="https://github.com/turntoarctic/waw/releases/latest">
+            <span lang="zh">下载最新版本</span><span lang="en">Download latest release</span>
+          </a>
+          <a class="btn" href="#install"><span lang="zh">查看安装说明</span><span lang="en">Installation guide</span></a>
+          <a class="btn ghost" href="https://github.com/turntoarctic/waw/blob/master/README.md"><span lang="zh">阅读 README</span><span lang="en">Read the README</span></a>
+        </div>
+        <p class="hero-note">
+          <span lang="zh">Windows x64 已验证 · macOS 共享源码与桥接，待实机验收 · 数据完全保存在本机 SQLite。</span>
+          <span lang="en">Windows x64 is verified · macOS shares the code and native bridges but still needs on-device validation · Everything is stored locally in SQLite.</span>
+        </p>
+      </div>
+    </section>
+
+    <section class="hero-screen wrap" aria-label="Application preview">
+      <figure class="screen-frame">
+        <img src="screenshots/clipboard-overlay-main.png" width="1898" height="362" alt="桌面工具箱剪贴板面板">
+        <figcaption>
+          <span lang="zh">剪贴板面板：彩色卡片、自动类型识别、搜索、分类和键盘操作都在一条横向卡片流里。</span>
+          <span lang="en">The clipboard panel: colorful cards, automatic type detection, search, categories and keyboard-first navigation in one horizontal flow.</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2><span lang="zh">不只是一份复制记录。</span><span lang="en">More than a copy history.</span></h2>
+            <p class="sub">
+              <span lang="zh">从捕获到写回都围绕键盘操作设计，但同样适合鼠标和触摸板。</span>
+              <span lang="en">Capture to paste-back is designed for the keyboard, while mouse and trackpad work naturally too.</span>
+            </p>
+          </div>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true">⌘</div>
+            <h3><span lang="zh">即时捕获</span><span lang="en">Capture as it happens</span></h3>
+            <p>
+              <span lang="zh">后台轮询当前剪贴板，支持纯文本、富文本 / HTML、链接和 PNG 图片，并用 SQLite 去重持久化。</span>
+              <span lang="en">A background poller watches the clipboard for text, rich text / HTML, links and PNG images, with de-duplicated SQLite history.</span>
+            </p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon warm" aria-hidden="true">Aa</div>
+            <h3><span lang="zh">自动识别实用类型</span><span lang="en">Smart type detection</span></h3>
+            <p>
+              <span lang="zh">颜色、邮箱、电话、路径和 JSON 会获得专属类型名、图标和配色；普通句子里的片段不会误判。</span>
+              <span lang="en">Colors, emails, phone numbers, paths and JSON get their own name, icon and header palette — without misclassifying fragments in ordinary prose.</span>
+            </p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true">⌕</div>
+            <h3><span lang="zh">搜索与自定义分类</span><span lang="en">Search and custom categories</span></h3>
+            <p>
+              <span lang="zh">全量搜索、自建分类、12 种分类颜色、拖拽移动和级联删除。标记「剪贴板」是未分类收件箱。</span>
+              <span lang="en">Full-text search, custom categories, 12 colors, drag-to-file and cascade deletion. “Clipboard” is the uncategorized inbox.</span>
+            </p>
+          </article>
+          <article class="feature warm">
+            <div class="feature-icon" aria-hidden="true">✦</div>
+            <h3><span lang="zh">来源应用与详情窗口</span><span lang="en">Source app and detail window</span></h3>
+            <p>
+              <span lang="zh">每条记录尽力识别来源应用；Ctrl+Enter 打开独立的详情窗口，正文可滚动、可选中、可 Ctrl+C 复制。</span>
+              <span lang="en">Each entry notes the source app when it can. Ctrl+Enter opens a separate detail window with a scrollable, selectable text preview and Ctrl+C support.</span>
+            </p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true">↑</div>
+            <h3><span lang="zh">置顶与快捷操作</span><span lang="en">Pins and quick actions</span></h3>
+            <p>
+              <span lang="zh">Enter 写回剪贴板，双击同样复制；Ctrl+P 置顶、Ctrl+D 删除，右键菜单提供详情、移动和删除。</span>
+              <span lang="en">Enter writes the card back to the clipboard, as does double-click. Ctrl+P pins, Ctrl+D deletes, and the context menu offers details, move and delete.</span>
+            </p>
+          </article>
+          <article class="feature warm">
+            <div class="feature-icon" aria-hidden="true">☀</div>
+            <h3><span lang="zh">桌面小组件看板</span><span lang="en">A desktop widget board</span></h3>
+            <p>
+              <span lang="zh">工具箱窗口整合五天天气（Open-Meteo）、剪贴板统计与 OCR / 密码管理 / 截图入口。未完成的小组件如实标注为占位。</span>
+              <span lang="en">The toolbox window brings together a five-day Open-Meteo forecast, clipboard stats, and OCR / password manager / screenshot placeholders.</span>
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="gallery">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2><span lang="zh">看一眼，就知道怎么用。</span><span lang="en">A look around.</span></h2>
+            <p class="sub">
+              <span lang="zh">来自真实运行的桌面工具箱；完整截图集合在仓库的 docs/screenshots 目录。</span>
+              <span lang="en">Captured from the running app. The full screenshot collection lives in docs/screenshots in the repository.</span>
+            </p>
+          </div>
+        </div>
+        <div class="gallery">
+          <figure class="wide">
+            <img src="screenshots/toolbox-widgets.png" width="968" height="479" loading="lazy" alt="桌面工具箱小组件看板">
+            <figcaption><span lang="zh">工具箱看板：天气、剪贴板和开发中的工具卡片。</span><span lang="en">The toolbox board: weather, clipboard stats and work-in-progress tool cards.</span></figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/category-settings.png" width="468" height="609" loading="lazy" alt="独立设置窗口">
+            <figcaption><span lang="zh">独立设置 popover：监听、失焦隐藏、复制后关闭与分类管理。</span><span lang="en">The separate settings popover: monitoring, hide-on-blur, close-after-copy and category management.</span></figcaption>
+          </figure>
+          <figure class="tall">
+            <img src="screenshots/clipboard-card-detail.png" width="968" height="709" loading="lazy" alt="条目详情窗口">
+            <figcaption><span lang="zh">详情是独立窗口：完整内容、类型、相对时间、来源和字符数。</span><span lang="en">Details open in their own window with full content, type, time, source and character count.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="shortcuts">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2><span lang="zh">手不用离开键盘。</span><span lang="en">Stay on the keyboard.</span></h2>
+            <p class="sub">
+              <span lang="zh">搜索框未聚焦时使用卡片快捷键；聚焦后输入与编辑优先，只有 Ctrl+←/→、Enter、Ctrl+Enter 和 Esc 仍保留全局动作。</span>
+              <span lang="en">Card shortcuts work while the search field is unfocused. While typing, editing wins; Ctrl+←/→, Enter, Ctrl+Enter and Esc keep their global actions.</span>
+            </p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><span lang="zh">操作</span><span lang="en">Action</span></th>
+                <th><span lang="zh">按键</span><span lang="en">Keys</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><span lang="zh">逐条选择</span><span lang="en">Move selection</span></td><td><kbd>←</kbd> / <kbd>→</kbd> · <kbd>Home</kbd> / <kbd>End</kbd></td></tr>
+              <tr><td><span lang="zh">切换分类</span><span lang="en">Switch category</span></td><td><kbd>Ctrl</kbd> + <kbd>←</kbd> / <kbd>→</kbd></td></tr>
+              <tr><td><span lang="zh">直选第 1–9 项</span><span lang="en">Jump to item 1–9</span></td><td><kbd>Ctrl</kbd> + <kbd>1</kbd> … <kbd>9</kbd></td></tr>
+              <tr><td><span lang="zh">复制当前项</span><span lang="en">Copy current item</span></td><td><kbd>Enter</kbd> / <span lang="zh">双击</span><span lang="en">double-click</span></td></tr>
+              <tr><td><span lang="zh">预览详情</span><span lang="en">Preview details</span></td><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td></tr>
+              <tr><td><span lang="zh">置顶 / 取消置顶</span><span lang="en">Pin / unpin</span></td><td><kbd>Ctrl</kbd> + <kbd>P</kbd></td></tr>
+              <tr><td><span lang="zh">删除当前项</span><span lang="en">Delete current item</span></td><td><kbd>Ctrl</kbd> + <kbd>D</kbd></td></tr>
+              <tr><td><span lang="zh">搜索</span><span lang="en">Search</span></td><td><span lang="zh">点击图标或直接输入；<kbd>Esc</kbd> 逐级清空</span><span lang="en">Click the icon or just type; <kbd>Esc</kbd> backs out step by step</span></td></tr>
+              <tr><td><span lang="zh">打开 / 收起面板</span><span lang="en">Show / hide panel</span></td><td><kbd>Alt</kbd> + <kbd>V</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2><span lang="zh">下载，解压，运行。</span><span lang="en">Download, unpack, run.</span></h2>
+            <p class="sub">
+              <span lang="zh">每次推送到 master 会自动更新 Nightly 预发布；推送 v* 标签会生成带版本号的正式 Release。所有构建产物都由 GitHub Actions 打包。</span>
+              <span lang="en">Every push to master updates the Nightly pre-release; pushing a v* tag creates a versioned release. All artifacts are packaged by GitHub Actions.</span>
+            </p>
+          </div>
+        </div>
+        <div class="download-cards">
+          <a class="download-card" href="https://github.com/turntoarctic/waw/releases/latest">
+            <span class="badge"><span lang="zh">已验证</span><span lang="en">Verified</span></span>
+            <h3><span lang="zh">Windows x64</span><span lang="en">Windows x64</span></h3>
+            <p><span lang="zh">解压后双击 gpui-hello.exe，托盘图标会常驻；Alt+V 唤出剪贴板面板。</span><span lang="en">Unzip and run gpui-hello.exe. The tray icon stays resident; Alt+V opens the clipboard panel.</span></p>
+            <span class="file">gpui-hello-windows-x86_64.zip</span>
+          </a>
+          <a class="download-card" href="https://github.com/turntoarctic/waw/releases/latest">
+            <span class="badge warn"><span lang="zh">实验性 / 待实机验收</span><span lang="en">Experimental / needs on-device testing</span></span>
+            <h3><span lang="zh">macOS arm64</span><span lang="en">macOS arm64</span></h3>
+            <p><span lang="zh">共享 Rust 源码与原生桥接；release 资产由 macOS runner 构建，尚未在 Mac 上完成完整验收。</span><span lang="en">Shares the Rust code and native bridges. Built by a macOS runner but not yet fully validated on a Mac.</span></p>
+            <span class="file">gpui-hello-macos-arm64.tar.gz</span>
+          </a>
+        </div>
+        <p class="note">
+          <span lang="zh">构建目前未做代码签名。Windows SmartScreen 或 macOS Gatekeeper 可能提示未知开发者；请只从本仓库的 Releases 页面下载，并核对附带的 SHA256SUMS.txt。</span>
+          <span lang="en">Builds are currently unsigned. Windows SmartScreen or macOS Gatekeeper may warn about an unknown developer. Download only from this repository’s Releases page and verify the included SHA256SUMS.txt.</span>
+        </p>
+        <div class="split" style="margin-top: 18px;">
+          <article class="panel">
+            <h3><span lang="zh">从源码运行</span><span lang="en">Run from source</span></h3>
+            <p><span lang="zh">需要稳定版 Rust 工具链和对应平台的 C/C++ 构建环境（Windows: MSVC Build Tools）。</span><span lang="en">Requires a stable Rust toolchain and the usual platform C/C++ build environment (on Windows: MSVC Build Tools).</span></p>
+            <pre class="code-block"><code>git clone https://github.com/turntoarctic/waw.git
+cd waw
+cargo run</code></pre>
+          </article>
+          <article class="panel">
+            <h3><span lang="zh">你的数据在哪里？</span><span lang="en">Where is my data?</span></h3>
+            <p><span lang="zh">历史记录保存在本机 SQLite 数据库：Windows 为 <code>%APPDATA%\gpui-toolbox\toolbox.db</code>，macOS 为 <code>~/Library/Application Support/gpui-toolbox/toolbox.db</code>。旧版数据库启动时会自动补列迁移。</span><span lang="en">History lives in a local SQLite database: <code>%APPDATA%\gpui-toolbox\toolbox.db</code> on Windows and <code>~/Library/Application Support/gpui-toolbox/toolbox.db</code> on macOS. Older databases are migrated in place on startup.</span></p>
+            <p><span lang="zh">天气请求会访问 Open-Meteo；剪贴板历史不会上传到任何服务器。</span><span lang="en">Weather requests go to Open-Meteo. Clipboard history is never uploaded to any server.</span></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="platforms">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2><span lang="zh">Windows 已验证，macOS 正在补齐。</span><span lang="en">Verified on Windows, working toward macOS.</span></h2>
+            <p class="sub">
+              <span lang="zh">大部分业务逻辑和 UI 使用共享 Rust 代码；平台差异集中在剪贴板格式、来源应用识别、窗口样式与打包。</span>
+              <span lang="en">Most business logic and UI are shared Rust code. Platform differences are concentrated in clipboard formats, source-app detection, window styling and packaging.</span>
+            </p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><span lang="zh">能力</span><span lang="en">Capability</span></th>
+                <th>Windows</th>
+                <th>macOS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span lang="zh">剪贴板捕获与写回</span><span lang="en">Clipboard capture / paste-back</span></td>
+                <td><span class="badge">✓ <span lang="zh">已验证</span><span lang="en">Verified</span></span></td>
+                <td><span class="badge warn"><span lang="zh">代码已实现，待实机验证</span><span lang="en">Implemented, needs Mac testing</span></span></td>
+              </tr>
+              <tr>
+                <td><span lang="zh">来源应用识别</span><span lang="en">Source app detection</span></td>
+                <td><span class="badge">✓ <span lang="zh">已验证</span><span lang="en">Verified</span></span></td>
+                <td><span class="badge warn"><span lang="zh">NSWorkspace 前台推断</span><span lang="en">NSWorkspace frontmost heuristic</span></span></td>
+              </tr>
+              <tr>
+                <td><span lang="zh">全局热键、托盘、弹窗</span><span lang="en">Global hotkey, tray, popups</span></td>
+                <td><span class="badge">✓ <span lang="zh">已验证</span><span lang="en">Verified</span></span></td>
+                <td><span class="badge warn"><span lang="zh">待验证</span><span lang="en">Needs Mac testing</span></span></td>
+              </tr>
+              <tr>
+                <td><span lang="zh">原生圆角窗口</span><span lang="en">Native rounded windows</span></td>
+                <td><span class="badge">✓ <span lang="zh">SetWindowRgn</span><span lang="en">SetWindowRgn</span></span></td>
+                <td><span class="badge warn"><span lang="zh">透明窗口 + 圆角视图，待验证</span><span lang="en">Transparent window + rounded view, unverified</span></span></td>
+              </tr>
+              <tr>
+                <td><span lang="zh">背景</span><span lang="en">Background</span></td>
+                <td><span class="badge warn"><span lang="zh">稳定不透明暖炭灰；系统模糊未生效</span><span lang="en">Stable opaque warm charcoal; system blur not effective</span></span></td>
+                <td><span class="badge warn"><span lang="zh">未验证</span><span lang="en">Untested</span></span></td>
+              </tr>
+              <tr>
+                <td><span lang="zh">Release 打包</span><span lang="en">Release packaging</span></td>
+                <td><span class="badge">✓ zip</span></td>
+                <td><span class="badge warn">tar.gz · <span lang="zh">未签名</span><span lang="en">unsigned</span></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">
+          <span lang="zh">完整兼容性矩阵、平台桥接细节和尚未完成的 macOS 验收项见仓库文档：<a href="https://github.com/turntoarctic/waw/blob/master/docs/cross-platform.md">Windows / macOS 兼容性</a>。</span>
+          <span lang="en">See the repository documentation for the full platform matrix, native bridge details and remaining macOS validation items: <a href="https://github.com/turntoarctic/waw/blob/master/docs/cross-platform.md">Windows / macOS compatibility</a>.</span>
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="develop">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2><span lang="zh">本地开发与自动发布。</span><span lang="en">Develop locally, release automatically.</span></h2>
+          </div>
+        </div>
+        <div class="split">
+          <article class="panel">
+            <h3><span lang="zh">常用命令</span><span lang="en">Everyday commands</span></h3>
+            <pre class="code-block"><code>cargo fmt --check
+cargo test
+cargo clippy --all-targets
+cargo build
+cargo build --release</code></pre>
+            <p style="margin-top: 14px;">
+              <span lang="zh">调试时可用 <code>GPUI_TOOLBOX_DATA_DIR</code> 指向隔离的数据目录，避免读写真实的剪贴板历史。</span>
+              <span lang="en">For debugging, point <code>GPUI_TOOLBOX_DATA_DIR</code> at an isolated directory so your real clipboard history stays untouched.</span>
+            </p>
+          </article>
+          <article class="panel">
+            <h3><span lang="zh">发布流程</span><span lang="en">Release flow</span></h3>
+            <ol class="steps">
+              <li><span lang="zh"><strong>推送到 master</strong>：自动构建并刷新名为 <code>nightly</code> 的预发布资产。</span><span lang="en"><strong>Push to master</strong>: build automatically and refresh the <code>nightly</code> pre-release assets.</span></li>
+              <li><span lang="zh"><strong>推送版本标签</strong>：运行 <code>git tag v0.1.0 &amp;&amp; git push origin v0.1.0</code>，发布正式 Release。</span><span lang="en"><strong>Push a version tag</strong>: run <code>git tag v0.1.0 &amp;&amp; git push origin v0.1.0</code> to publish a stable release.</span></li>
+              <li><span lang="zh"><strong>下载资产</strong>：Windows zip、macOS tar.gz 和 <code>SHA256SUMS.txt</code> 会附在同一个 Release 下。</span><span lang="en"><strong>Download assets</strong>: the Windows zip, macOS tar.gz and <code>SHA256SUMS.txt</code> are attached to the release.</span></li>
+            </ol>
+          </article>
+        </div>
+        <div class="split" style="margin-top: 18px;">
+          <article class="panel">
+            <h3><span lang="zh">目录速览</span><span lang="en">Project layout</span></h3>
+            <pre class="code-block"><code>src/paste/     剪贴板面板 / 卡片 / 设置 / 详情
+src/toolbox.rs 桌面小组件看板
+src/store.rs   SQLite 持久化与迁移
+src/clipboard.rs   剪贴板采样与类型识别
+src/platform.rs    Windows / macOS 原生桥接
+docs/          GitHub Pages 文档站
+scripts/       发布打包脚本
+.github/workflows/  Pages 与 Release 工作流</code></pre>
+          </article>
+          <article class="panel">
+            <h3><span lang="zh">继续阅读</span><span lang="en">Keep reading</span></h3>
+            <p><a href="https://github.com/turntoarctic/waw/blob/master/README.md"><span lang="zh">README（中文 + English）</span><span lang="en">README (Chinese + English)</span></a></p>
+            <p><a href="https://github.com/turntoarctic/waw/blob/master/docs/clipboard-paste-redesign.md"><span lang="zh">Paste 式剪贴板面板改版说明</span><span lang="en">Clipboard panel redesign notes</span></a></p>
+            <p><a href="https://github.com/turntoarctic/waw/blob/master/docs/cross-platform.md"><span lang="zh">Windows / macOS 兼容性矩阵</span><span lang="en">Windows / macOS compatibility matrix</span></a></p>
+            <p><a href="https://github.com/turntoarctic/waw/releases"><span lang="zh">所有版本与 Nightly 下载</span><span lang="en">All releases and Nightly downloads</span></a></p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <div>
+        <span lang="zh">桌面工具箱 · 本地优先的剪贴板管理器与小组件看板</span>
+        <span lang="en">Desktop Toolbox · A local-first clipboard manager and widget board</span>
+        <br>© <span data-current-year>2026</span> turntoarctic
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/turntoarctic/waw">GitHub</a>
+        <a href="https://github.com/turntoarctic/waw/releases"><span lang="zh">下载</span><span lang="en">Releases</span></a>
+        <a href="https://github.com/turntoarctic/waw/issues"><span lang="zh">反馈</span><span lang="en">Issues</span></a>
+        <a href="https://github.com/turntoarctic/waw/blob/master/README.md">README</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>
