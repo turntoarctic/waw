@@ -116,7 +116,8 @@ pub fn toggle_settings_popup(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
         });
     let panel = overlay_bounds(display);
     let width = 360.;
-    let height = 320.;
+    // 更高的设置窗口给分类列表留出专门的滚动区域，分类多时不再只能看到一两行。
+    let height = 480.;
     let x = (panel.origin.x.as_f32() + panel.size.width.as_f32() - 10. - width)
         .max(display.origin.x.as_f32() + 8.);
     let below = panel.origin.y.as_f32() + 46.;

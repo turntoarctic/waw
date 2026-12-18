@@ -54,6 +54,10 @@
 
 ![删除分类后同步删除分类内卡片](docs/screenshots/category-delete-cascade.png)
 
+设置窗口增高到 `360×480`：分类很多时，上方的开关、分类管理标题和底部状态固定不动，只有中间的分类列表滚动；超过 5 个分类时标题右侧显示「共 N 个 · 滚动查看更多」。如下是 22 个分类时滚动后的列表：
+
+![设置窗口分类多时的滚动列表](docs/screenshots/category-settings-many-scrolled.png)
+
 按 `Enter` 复制后会在卡片区底部显示绿色「复制成功」提示：
 
 ![回车复制成功提示](docs/screenshots/clipboard-overlay-copy-success.png)

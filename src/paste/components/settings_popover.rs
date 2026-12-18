@@ -595,16 +595,12 @@ impl Render for SettingsPopover {
             )
             .child(
                 div()
-                    .id("settings-popover-scroll")
-                    .flex_1()
-                    .min_h(px(0.))
+                    .w_full()
+                    .flex_shrink_0()
                     .flex()
                     .flex_col()
                     .gap(px(9.))
                     .px(px(12.))
-                    .pb(px(12.))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
                     .child(setting_row(
                         "启动监听",
                         "自动记录新复制的剪贴板内容",
@@ -678,14 +674,33 @@ impl Render for SettingsPopover {
                                     .text_color(rgba(TEXT_SECONDARY))
                                     .child("分类管理"),
                             )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .text_color(rgba(TEXT_MUTED))
-                                    .child("重命名或删除自定义分类"),
-                            ),
-                    )
-                    .child(if categories.is_empty() { empty } else { rows })
+                            .child(div().text_size(px(9.5)).text_color(rgba(TEXT_MUTED)).child(
+                                if categories.len() > 5 {
+                                    format!("共 {} 个 · 滚动查看更多", categories.len())
+                                } else {
+                                    "重命名或删除自定义分类".to_string()
+                                },
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .id("settings-category-scroll")
+                    .flex_1()
+                    .min_h(px(0.))
+                    .w_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .px(px(12.))
+                    .child(if categories.is_empty() { empty } else { rows }),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(12.))
+                    .pt(px(6.))
+                    .pb(px(12.))
                     .child(if let Some(message) = &self.message {
                         div()
                             .text_size(px(10.))
