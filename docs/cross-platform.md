@@ -25,7 +25,7 @@
 | 来源应用识别 | `GetClipboardOwner` → 前台窗口 → 进程 exe 名（带友好名称映射） | `NSWorkspace.frontmostApplication` → `NSRunningApplication.localizedName`（无本地化名时用 `bundleIdentifier`） |
 | 自身写回不识别为自己 | 比较窗口 PID 与当前进程，是则返回 `None` | 比较 `frontmostApplication` 与 `NSRunningApplication.currentApplication()`，是则返回 `None` |
 | 圆角原生裁切 | `window_shape.rs` 用 `SetWindowRgn` | 非 Windows 分支为空操作；依赖透明窗口 + 根视图 `rounded(16px)`，待 Mac 视觉验证 |
-| 窗口模糊背景 | Windows 11 DWM acrylic（`acrylic.rs`） | 无对应 vibrancy 实现；窗口透明/半透明内容可显示，但不会调用 macOS 原生毛玻璃 |
+| 窗口模糊背景 | Windows 11 DWM acrylic（`acrylic.rs`，覆盖工具箱/剪贴板/设置/详情四个顶层窗口；浅色模式） | 无对应 vibrancy 实现；窗口透明/半透明内容可显示，但不会调用 macOS 原生毛玻璃 |
 | 应用图标 / 打包 | `build.rs` 用 `winresource` 嵌入 ICO | 未配置 `.app` 包、`Info.plist`、`.icns`；构建脚本的 Windows 资源块由 `cfg(target_os = "windows")` 跳过 |
 | 全局 `Alt+V`、托盘、失焦自动隐藏 | 已验收 | 共用 GPUI / `global-hotkey` / `tray-icon` 代码，待 Mac 实机验证系统权限与前台焦点行为 |
 

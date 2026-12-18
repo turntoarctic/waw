@@ -9,7 +9,9 @@ use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 use crate::paste::ClipKind;
 
 /// 半透明暖奶油色面板；Windows 11 上由 DWM acrylic backdrop 透出模糊背景。
-pub const PANEL: u32 = 0xF3E8D7D9;
+pub const PANEL: u32 = 0xF3E8D7C7;
+/// 设置 / 详情独立窗口的浅色亚克力表面（卡片和菜单仍用不透明 `CARD_BODY` 保证可读性）。
+pub const WINDOW_SURFACE: u32 = 0xFFFDF9E6;
 pub const PANEL_BORDER: u32 = 0xFFFFFFB3;
 pub const SURFACE_3: u32 = 0xE6DAC7FF;
 pub const SEARCH_BG: u32 = 0xE3D6C2FF;

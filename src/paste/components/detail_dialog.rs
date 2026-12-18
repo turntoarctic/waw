@@ -33,6 +33,7 @@ impl DetailWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        crate::acrylic::apply(window);
         crate::window_shape::apply_rounded(window, 16.);
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
@@ -156,7 +157,7 @@ impl Render for DetailWindow {
             .p(px(14.))
             .rounded(px(16.))
             .overflow_hidden()
-            .bg(rgba(CARD_BODY))
+            .bg(rgba(WINDOW_SURFACE))
             .border_1()
             .border_color(rgba(BORDER_STRONG))
             .text_color(rgba(TEXT_PRIMARY))

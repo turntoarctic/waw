@@ -20,7 +20,7 @@ use crate::ui::theme::gradient;
 use crate::ui::widgets::icon;
 use crate::weather::{self, WeatherDay, WeatherReport};
 
-const SHELL: u32 = 0xF4F1EAFF;
+const SHELL: u32 = 0xF4F1EACC;
 const INK: u32 = 0x29251FFF;
 const INK_SOFT: u32 = 0x686055FF;
 
