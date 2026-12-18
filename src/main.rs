@@ -20,6 +20,7 @@ mod store;
 mod toolbox;
 mod ui;
 mod weather;
+mod window_shape;
 
 fn main() {
     app::run();

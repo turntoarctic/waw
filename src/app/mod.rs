@@ -81,6 +81,9 @@ fn open_toolbox_window(
                     .was_active
                     .store(false, std::sync::atomic::Ordering::Release);
                 *host_for_task.window.lock().unwrap() = Some(handle);
+                let _ = handle.update(cx, |_, window, _| {
+                    crate::window_shape::apply_rounded(window, 32.);
+                });
                 let host_on_close = host_for_task.clone();
                 // 关闭窗口时只清空句柄，让应用继续常驻系统托盘；
                 // 托盘“打开工具箱”会通过 open_toolbox_window 重新创建窗口。

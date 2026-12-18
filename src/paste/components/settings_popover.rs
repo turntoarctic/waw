@@ -120,6 +120,7 @@ fn setting_row(title: &'static str, subtitle: &'static str, control: impl IntoEl
 
 impl SettingsPopover {
     pub fn new(overlay: Arc<Mutex<Overlay>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::window_shape::apply_rounded(window, 22.);
         let rename_input = cx.new(|cx| InputState::new(window, cx).placeholder("分类名称"));
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);

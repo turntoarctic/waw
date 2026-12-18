@@ -125,6 +125,7 @@ pub fn create_root(
     cx: &mut App,
 ) -> Entity<PasteRoot> {
     crate::acrylic::apply(window);
+    crate::window_shape::apply_rounded(window, crate::paste::layout::PANEL_RADIUS);
     let store = overlay.lock().unwrap().store.clone();
     let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索剪贴板…"));
     let category_input = cx.new(|cx| InputState::new(window, cx).placeholder("分类名称"));
