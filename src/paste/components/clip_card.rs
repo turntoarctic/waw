@@ -1,9 +1,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::{FluentBuilder as _, StyledImage as _};
 use gpui_kit::{
-    BoxShadow, ClickEvent, Context, FontWeight, ImageSource, InteractiveElement as _, IntoElement,
-    ObjectFit, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div,
-    img, px, rgba,
+    AppContext as _, BoxShadow, ClickEvent, Context, FontWeight, ImageSource,
+    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, px, rgba,
 };
 
 use super::super::PasteRoot;
@@ -24,6 +24,37 @@ pub struct CardModel {
     pub detail: Option<SharedString>,
     pub thumb: Option<Thumb>,
     pub selected: bool,
+}
+
+/// Payload for dragging a clipboard card onto a category name.
+#[derive(Clone, Copy)]
+pub struct CardDrag {
+    pub item_id: i64,
+}
+
+struct CardDragPreview;
+
+impl Render for CardDragPreview {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().pl(px(12.)).pt(px(8.)).child(
+            div()
+                .h(px(32.))
+                .px(px(12.))
+                .rounded(px(10.))
+                .flex()
+                .items_center()
+                .bg(rgba(0x2E2B58F2))
+                .text_color(rgba(0xFFFFFFFF))
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .shadow(vec![
+                    BoxShadow::new(px(0.), px(6.), ink(0x2B262038))
+                        .blur_radius(px(16.))
+                        .spread_radius(px(-4.)),
+                ])
+                .child("拖动到分类名称"),
+        )
+    }
 }
 
 fn kind_icon(kind: ClipKind) -> IconName {
@@ -81,7 +112,13 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
             if double_click {
                 actions::paste_and_close(this, cx);
             }
-        }));
+        }))
+        .on_aux_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
+            actions::open_card_menu(this, id, event.position(), cx);
+        }))
+        .on_drag(CardDrag { item_id: id }, |_drag: &CardDrag, _, _, cx| {
+            cx.new(|_| CardDragPreview)
+        });
 
     if model.selected {
         // 选中态：3px 蓝色描边 + 外发光，卡片外框尺寸保持不变。

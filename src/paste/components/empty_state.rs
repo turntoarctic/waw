@@ -17,6 +17,7 @@ pub fn render(
     cx: &mut Context<PasteRoot>,
     query: &str,
     filter: Filter,
+    active_category: Option<i64>,
     total_items: usize,
 ) -> impl IntoElement + use<> {
     let (icon_name, title, description): (IconName, &str, String) = if total_items == 0 {
@@ -31,11 +32,11 @@ pub fn render(
             "没有找到匹配内容",
             "换个关键词，或清除当前的搜索条件再试试。".to_string(),
         )
-    } else if filter != Filter::All {
+    } else if filter != Filter::All || active_category.is_some() {
         (
             IconName::Inbox,
             "这个分类还是空的",
-            "切换到「全部」查看其他剪贴板记录，或把常用内容置顶。".to_string(),
+            "把剪贴板卡片拖到分类名称上，或右键卡片选择「移动」把它放进来。".to_string(),
         )
     } else {
         (
@@ -47,7 +48,7 @@ pub fn render(
 
     let action = if !query.trim().is_empty() {
         Some(("empty-clear-search", "清除搜索", None))
-    } else if filter != Filter::All && total_items > 0 {
+    } else if (filter != Filter::All || active_category.is_some()) && total_items > 0 {
         Some(("empty-show-all", "查看全部", Some(Filter::All)))
     } else {
         None

@@ -311,6 +311,19 @@ impl PasteState {
         }
     }
 
+    pub fn move_item_membership(&mut self, item_id: i64, target: Option<i64>) {
+        for members in self.category_items.values_mut() {
+            members.retain(|member| *member != item_id);
+        }
+        if let Some(category_id) = target {
+            self.category_items
+                .entry(category_id)
+                .or_default()
+                .push(item_id);
+        }
+        self.clamp_selection();
+    }
+
     pub fn set_query(&mut self, query: impl Into<String>) {
         self.query = query.into();
         self.selected = 0;

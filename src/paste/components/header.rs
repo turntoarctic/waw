@@ -9,6 +9,7 @@ use super::super::PasteRoot;
 use super::super::actions;
 use super::super::layout::HEADER_HEIGHT;
 use super::super::model::Filter;
+use super::clip_card::CardDrag;
 use crate::store::ClipCategory;
 use crate::ui::theme::*;
 use crate::ui::widgets::*;
@@ -130,6 +131,9 @@ pub fn render(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_filter(this, tab, cx);
                     }))
+                    .on_drop(cx.listener(|this, drag: &CardDrag, _, cx| {
+                        actions::move_item_to_category(this, drag.item_id, None, cx);
+                    }))
             } else {
                 div()
                     .id(id)
@@ -149,6 +153,9 @@ pub fn render(
                     .child(tab_label(tab))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_filter(this, tab, cx);
+                    }))
+                    .on_drop(cx.listener(|this, drag: &CardDrag, _, cx| {
+                        actions::move_item_to_category(this, drag.item_id, None, cx);
                     }))
             }
         };
@@ -205,6 +212,9 @@ pub fn render(
                         ),
                     )
                     .child(swatches)
+                    .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
+                        actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
+                    }))
             } else if active {
                 div()
                     .id(id)
@@ -226,6 +236,9 @@ pub fn render(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_category(this, category_id, cx);
                     }))
+                    .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
+                        actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
+                    }))
             } else {
                 div()
                     .id(id)
@@ -245,6 +258,9 @@ pub fn render(
                     .child(category.name.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_category(this, category_id, cx);
+                    }))
+                    .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
+                        actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
                     }))
             };
             tabs = tabs.child(button);

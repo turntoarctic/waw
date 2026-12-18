@@ -243,6 +243,20 @@ impl Store {
         )? > 0)
     }
 
+    /// 一个条目只属于一个自定义分类：移动时先清掉旧的成员关系，再写入目标。
+    /// `target = None` 表示移回默认的「剪贴板」分类。
+    pub fn move_item_to_category(&self, item_id: i64, target: Option<i64>) -> rusqlite::Result<()> {
+        let transaction = self.conn.unchecked_transaction()?;
+        transaction.execute("DELETE FROM item_categories WHERE item_id = ?1", [item_id])?;
+        if let Some(category_id) = target {
+            transaction.execute(
+                "INSERT OR IGNORE INTO item_categories (category_id, item_id) VALUES (?1, ?2)",
+                rusqlite::params![category_id, item_id],
+            )?;
+        }
+        transaction.commit()
+    }
+
     pub fn setting(&self, key: &str) -> rusqlite::Result<Option<String>> {
         let mut stmt = self
             .conn
@@ -446,6 +460,15 @@ mod tests {
         assert_eq!(reopened.categories().unwrap()[0].color, 4);
         assert!(reopened.set_category_color(category.id, 5).unwrap());
         assert_eq!(reopened.categories().unwrap()[0].color, 5);
+        reopened.move_item_to_category(item_id, None).unwrap();
+        assert!(reopened.category_items().unwrap().is_empty());
+        reopened
+            .move_item_to_category(item_id, Some(category.id))
+            .unwrap();
+        assert_eq!(
+            reopened.category_items().unwrap(),
+            vec![(category.id, item_id)]
+        );
         assert!(reopened.rename_category(category.id, "工作二").unwrap());
         assert_eq!(reopened.categories().unwrap()[0].name, "工作二");
         assert!(reopened.delete_category(category.id).unwrap());

@@ -9,7 +9,7 @@ use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
 use super::layout::PAGE_SIZE;
 use super::model::Filter;
-use super::{PasteRoot, ToastKind};
+use super::{CardMenu, PasteRoot, ToastKind};
 use crate::overlay;
 use crate::platform;
 use crate::store::ClipItem;
@@ -85,6 +85,22 @@ pub fn handle_key_down(
     let search_focused = root.search.focus_handle(cx).is_focused(window);
     // 分类改名输入框聚焦时，把按键完整交给输入控件（含回车提交和光标移动）。
     if root.category_input.focus_handle(cx).is_focused(window) {
+        return;
+    }
+    if root.detail_item.is_some() {
+        if !ev.is_held && key == "escape" {
+            root.detail_item = None;
+            cx.notify();
+            cx.stop_propagation();
+        }
+        return;
+    }
+    if root.card_menu.is_some() {
+        if !ev.is_held && key == "escape" {
+            root.card_menu = None;
+            cx.notify();
+            cx.stop_propagation();
+        }
         return;
     }
 
@@ -255,6 +271,7 @@ pub fn select_position(root: &mut PasteRoot, position: usize, cx: &mut Context<P
 }
 
 pub fn select_by_id(root: &mut PasteRoot, id: i64, cx: &mut Context<PasteRoot>) {
+    root.card_menu = None;
     let position = {
         let mut shared = root.overlay.lock().unwrap();
         let paste = &mut shared.paste;
@@ -292,6 +309,95 @@ pub fn select_category(root: &mut PasteRoot, category_id: i64, cx: &mut Context<
     cx.notify();
 }
 
+pub fn open_card_menu(
+    root: &mut PasteRoot,
+    item_id: i64,
+    position: gpui_kit::Point<gpui_kit::Pixels>,
+    cx: &mut Context<PasteRoot>,
+) {
+    {
+        let mut shared = root.overlay.lock().unwrap();
+        shared.paste.select_id(item_id);
+        root.card_menu = Some(CardMenu {
+            item_id,
+            x: position.x.as_f32(),
+            y: position.y.as_f32(),
+            show_move: false,
+        });
+        root.detail_item = None;
+    }
+    root.clear_toast();
+    cx.notify();
+}
+
+pub fn show_card_menu_move(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
+    if let Some(menu) = root.card_menu.as_mut() {
+        menu.show_move = true;
+        cx.notify();
+    }
+}
+
+pub fn close_card_menu(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
+    if root.card_menu.take().is_some() {
+        cx.notify();
+    }
+}
+
+pub fn open_card_detail(root: &mut PasteRoot, item_id: i64, cx: &mut Context<PasteRoot>) {
+    root.card_menu = None;
+    root.detail_item = Some(item_id);
+    root.detail_scroll = gpui_kit::ScrollHandle::new();
+    cx.notify();
+}
+
+pub fn close_card_detail(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
+    if root.detail_item.take().is_some() {
+        cx.notify();
+    }
+}
+
+/// 把卡片移动到分类：一个条目只属于一个自定义分类；`None` 表示移回默认「剪贴板」。
+pub fn move_item_to_category(
+    root: &mut PasteRoot,
+    item_id: i64,
+    target: Option<i64>,
+    cx: &mut Context<PasteRoot>,
+) {
+    let saved = {
+        let store = root.store.lock().unwrap();
+        store.move_item_to_category(item_id, target)
+    };
+    if let Err(error) = saved {
+        root.show_toast(ToastKind::Error, format!("移动失败：{error}"), cx);
+        return;
+    }
+    let (label, selected) = {
+        let mut shared = root.overlay.lock().unwrap();
+        let label = target
+            .and_then(|category_id| {
+                shared
+                    .paste
+                    .categories
+                    .iter()
+                    .find(|category| category.id == category_id)
+                    .map(|category| category.name.clone())
+            })
+            .unwrap_or_else(|| "剪贴板".to_string());
+        shared.paste.move_item_membership(item_id, target);
+        (label, shared.paste.selected)
+    };
+    root.card_menu = None;
+    root.scroll.scroll_to_item(selected);
+    root.clear_toast();
+    cx.notify();
+    let text = if target.is_some() {
+        format!("已移动到「{label}」")
+    } else {
+        "已移回剪贴板".to_string()
+    };
+    root.show_toast(ToastKind::Success, text, cx);
+}
+
 /// 右上角省略号：请求事件循环打开（或在已打开时关闭）独立透明 popover 窗口。
 pub fn toggle_settings(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
     let _ = window;
@@ -299,27 +405,21 @@ pub fn toggle_settings(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
     cx.notify();
 }
 
-/// 顶部加号：新建一个分类并把当前可见条目收进去，同时在分类行直接显示改名输入框。
+/// 顶部加号：新建一个空分类（不复制当前可见条目），同时在分类行直接显示改名输入框。
 /// 输入框按回车或失焦时由 `commit_category_rename` 落库。
 pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
     if root.draft_category_id.is_some() {
         let pending_name = root.category_input.read(cx).value().to_string();
         commit_category_rename(root, &pending_name, cx);
     }
-    let (item_ids, existing_names) = {
+    let existing_names = {
         let shared = root.overlay.lock().unwrap();
         let paste = &shared.paste;
-        let item_ids = paste
-            .visible()
-            .into_iter()
-            .map(|index| paste.items[index].id)
-            .collect::<Vec<_>>();
-        let existing_names = paste
+        paste
             .categories
             .iter()
             .map(|category| category.name.clone())
-            .collect::<Vec<_>>();
-        (item_ids, existing_names)
+            .collect::<Vec<_>>()
     };
 
     let mut name = "新分类".to_string();
@@ -338,7 +438,7 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
 
     let created = {
         let store = root.store.lock().unwrap();
-        store.create_category(&name, color, &item_ids)
+        store.create_category(&name, color, &[])
     };
     let category = match created {
         Ok(category) => category,
@@ -351,7 +451,7 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
     {
         let mut shared = root.overlay.lock().unwrap();
         shared.paste.categories.push(category.clone());
-        shared.paste.category_items.insert(category.id, item_ids);
+        shared.paste.category_items.insert(category.id, Vec::new());
         shared.paste.query.clear();
         shared.paste.select_category(category.id);
     }

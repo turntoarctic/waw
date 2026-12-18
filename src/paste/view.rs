@@ -14,7 +14,7 @@ use gpui_kit::{
 use super::PasteRoot;
 use super::actions::{self, NextCategory, PreviousCategory};
 use super::components::clip_card::{self, CardModel};
-use super::components::{empty_state, header, toast};
+use super::components::{card_menu, detail_dialog, empty_state, header, toast};
 use super::layout::{
     CARD_GAP, CONTENT_BOTTOM_PADDING, CONTENT_PADDING_X, CONTENT_TOP_PADDING, PANEL_RADIUS,
 };
@@ -130,6 +130,7 @@ pub fn render(
                 cx,
                 &snap.query,
                 snap.filter,
+                snap.active_category,
                 snap.total_items,
             ))
     } else {
@@ -188,12 +189,31 @@ pub fn render(
         panel = panel.child(toast::render(current));
     }
 
-    div()
+    let mut shell = div()
         .size_full()
+        .relative()
         .flex()
         .flex_col()
         .track_focus(&root.focus_handle)
-        .child(panel)
+        .child(panel);
+    let viewport = window.viewport_size();
+    if root.card_menu.is_some() {
+        shell = shell.child(card_menu::render(
+            root,
+            viewport.width.as_f32(),
+            viewport.height.as_f32(),
+            cx,
+        ));
+    }
+    if root.detail_item.is_some() {
+        shell = shell.child(detail_dialog::render(
+            root,
+            viewport.width.as_f32(),
+            viewport.height.as_f32(),
+            cx,
+        ));
+    }
+    shell
         .key_context("PastePanel")
         .on_action(
             cx.listener(|this: &mut PasteRoot, _: &PreviousCategory, _window, cx| {
