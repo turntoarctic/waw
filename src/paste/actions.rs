@@ -140,11 +140,14 @@ pub fn handle_key_down(
         return;
     }
 
-    // Ctrl+← / Ctrl+→ 在全部、文本、链接、图片、收藏之间循环切换。
+    // Ctrl+← / Ctrl+→ 在「剪贴板」和自定义分类之间循环。
+    // 搜索框聚焦时改由 PastePanel > Input 的按键绑定处理（会 stop_propagation），
+    // 这里必须跳过，否则同一次按键会连续切换两个分类。
     if mods.control
         && !mods.alt
         && !mods.platform
         && !mods.function
+        && !search_focused
         && matches!(key, "left" | "right")
     {
         let forward = key == "right";
@@ -175,6 +178,12 @@ pub fn handle_key_down(
                 return;
             }
             _ => {}
+        }
+
+        // 搜索框正在输入时，其余编辑/导航键完整交给 Input：
+        // ←/→/Home/End 移动光标，Delete 删除查询字符，Ctrl+D 等不再误触发卡片操作。
+        if search_focused {
+            return;
         }
 
         if key.eq_ignore_ascii_case("p") && command && !mods.alt && !mods.function {
@@ -214,7 +223,7 @@ pub fn handle_key_down(
         }
     }
 
-    if navigation_mods {
+    if search_focused || navigation_mods {
         return;
     }
     match key {
@@ -723,52 +732,6 @@ pub fn copy_selected(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
             root.show_toast(ToastKind::Error, format!("写入剪贴板失败：{error}"), cx);
         }
     }
-}
-
-/// 双击卡片：写回剪贴板后关闭面板，并在捕获到外部焦点时模拟 Ctrl/Cmd+V。
-pub fn paste_and_close(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
-    let prepared = {
-        let mut shared = root.overlay.lock().unwrap();
-        let paste = &shared.paste;
-        let Some(&absolute) = paste.visible().get(paste.selected) else {
-            return;
-        };
-        let item = paste.items[absolute].clone();
-        let saved_focus = shared.saved_focus.take();
-        (item, saved_focus)
-    };
-    let (item, saved_focus) = prepared;
-
-    if let Err(error) = write_item_to_clipboard(&item) {
-        // 写回失败时保持面板打开，并把焦点令牌还回去，方便用户直接重试。
-        root.overlay.lock().unwrap().saved_focus = saved_focus;
-        root.show_toast(ToastKind::Error, format!("写入剪贴板失败：{error}"), cx);
-        return;
-    }
-
-    let had_focus = saved_focus.is_some();
-    overlay::close(&root.overlay, cx);
-    if let Some(focus) = saved_focus {
-        let _ = platform::restore_focus(focus);
-    }
-    if !had_focus {
-        return;
-    }
-
-    let enigo = root.enigo.clone();
-    cx.spawn(async move |_, cx| {
-        // 等前台窗口恢复后再发按键；这是刻意保留的短延迟。
-        cx.background_executor()
-            .timer(Duration::from_millis(120))
-            .await;
-        if let Some(enigo) = enigo.lock().unwrap().as_mut() {
-            use enigo::{Direction, Key, Keyboard as _};
-            let _ = enigo.key(Key::Control, Direction::Press);
-            let _ = enigo.key(Key::Unicode('v'), Direction::Click);
-            let _ = enigo.key(Key::Control, Direction::Release);
-        }
-    })
-    .detach();
 }
 
 fn write_item_to_clipboard(item: &ClipItem) -> anyhow::Result<()> {

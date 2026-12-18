@@ -9,7 +9,6 @@ use gpui_kit::{
 };
 
 use crate::paste::{self, PasteState};
-use crate::platform;
 use crate::store::Store;
 
 /// 主显示器底部居中的悬浮窗口：宽度按屏幕自适应，底边距离屏幕底部 10px。
@@ -43,7 +42,6 @@ pub struct Overlay {
     pub close_after_enter: bool,
     /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按热键开出孤儿窗口。
     pub opening: bool,
-    pub saved_focus: Option<platform::SavedFocus>,
     pub store: Arc<Mutex<Store>>,
     pub pause: Arc<std::sync::atomic::AtomicBool>,
     pub paste: PasteState,
@@ -73,7 +71,6 @@ pub fn overlay_state(
         auto_close: true,
         close_after_enter,
         opening: false,
-        saved_focus: None,
         store,
         pause,
         paste: PasteState::default(),
@@ -210,7 +207,6 @@ pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
 pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let (handle, settings_handle) = {
         let mut state = o.lock().unwrap();
-        state.saved_focus = None;
         (state.window.take(), state.settings_window.take())
     };
     if let Some(handle) = settings_handle {
@@ -249,8 +245,6 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
         return;
     }
     state.opening = true;
-    // 每次打开都在窗口创建前抓一次前台窗口，供双击粘贴后恢复焦点。
-    state.saved_focus = platform::capture_focus();
     state.paste.reset(items);
     state.paste.set_categories(categories, category_items);
     state.was_active = false;
@@ -294,7 +288,6 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
                 let _ = handle.update(cx, |_, window, _| window.activate_window());
             }
             Err(error) => {
-                state.saved_focus = None;
                 eprintln!("打开剪贴板面板失败: {error:?}");
             }
         }

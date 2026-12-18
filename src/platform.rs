@@ -1,5 +1,3 @@
-pub struct SavedFocus(isize);
-
 pub fn build_cf_html(html: &str) -> String {
     let pre = "<html><body><!--StartFragment-->";
     let post = "<!--EndFragment--></body></html>";
@@ -22,37 +20,13 @@ pub fn build_cf_html(html: &str) -> String {
 mod imp {
     use std::ptr;
 
-    use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
+    use super::build_cf_html;
+    use windows::Win32::Foundation::{HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
     };
     use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
-    };
-
-    use super::build_cf_html;
-
-    pub fn capture_focus() -> Option<super::SavedFocus> {
-        let hwnd = unsafe { GetForegroundWindow() };
-        if hwnd.0.is_null() {
-            return None;
-        }
-        // 从工具箱按钮打开面板时，前台窗口是本进程自己；此时只应写回剪贴板，
-        // 不能再把 Ctrl+V 发回工具箱。只有外部应用才记录为自动粘贴目标。
-        let mut process_id = 0u32;
-        unsafe {
-            GetWindowThreadProcessId(hwnd, Some(&mut process_id));
-        }
-        (process_id != std::process::id()).then_some(super::SavedFocus(hwnd.0 as isize))
-    }
-
-    pub fn restore_focus(f: super::SavedFocus) -> bool {
-        let hwnd = HWND(f.0 as *mut _);
-        // HWND 会被系统回收复用：过期句柄可能指向无关窗口，先验证再恢复
-        unsafe { IsWindow(Some(hwnd)).as_bool() && SetForegroundWindow(hwnd).as_bool() }
-    }
 
     fn alloc_bytes(bytes: &[u8]) -> windows::core::Result<HANDLE> {
         unsafe {
@@ -105,21 +79,11 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{capture_focus, restore_focus, write_clipboard_multi};
+pub use imp::write_clipboard_multi;
 
 #[cfg(target_os = "macos")]
 mod imp {
     // shortcut: mac 路径未经真机验证, 有 mac 机器时手动验证
-    use super::SavedFocus;
-
-    pub fn capture_focus() -> Option<SavedFocus> {
-        todo!("NSWorkspace.sharedWorkspace().frontmostApplication 记录 bundleURL+pid")
-    }
-
-    pub fn restore_focus(_f: SavedFocus) -> bool {
-        todo!("NSRunningApplication.activate(from options)")
-    }
-
     pub fn write_clipboard_multi(text: Option<&str>, html: Option<&str>) -> anyhow::Result<()> {
         // NSPasteboard generalPasteboard: declareTypes [NSStringPboardType, NSHTMLPboardType] 逐个 setString
         let _ = (text, html);
@@ -128,7 +92,7 @@ mod imp {
 }
 
 #[cfg(target_os = "macos")]
-pub use imp::{capture_focus, restore_focus, write_clipboard_multi};
+pub use imp::write_clipboard_multi;
 
 #[cfg(test)]
 mod tests {

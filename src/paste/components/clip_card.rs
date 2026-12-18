@@ -393,7 +393,8 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
             );
             actions::select_by_id(this, id, cx);
             if double_click {
-                actions::paste_and_close(this, cx);
+                // 双击等同于点中该卡片后按 Enter：复制成功提示 / 关闭设置保持一致。
+                actions::copy_selected(this, cx);
             }
         }))
         .on_aux_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {

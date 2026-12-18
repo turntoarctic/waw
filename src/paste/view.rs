@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui_kit::component::animation::cubic_bezier;
 use gpui_kit::{
-    Animation, AnimationExt as _, Context, InteractiveElement as _, IntoElement,
+    Animation, AnimationExt as _, Context, Focusable as _, InteractiveElement as _, IntoElement,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgba,
 };
 
@@ -242,13 +242,19 @@ pub fn render(
     shell
         .key_context("PastePanel")
         .on_action(
-            cx.listener(|this: &mut PasteRoot, _: &PreviousCategory, _window, cx| {
-                actions::cycle_filter(this, false, cx);
+            cx.listener(|this: &mut PasteRoot, _: &PreviousCategory, window, cx| {
+                if this.search.focus_handle(cx).is_focused(window) {
+                    actions::cycle_filter(this, false, cx);
+                    cx.stop_propagation();
+                }
             }),
         )
         .on_action(
-            cx.listener(|this: &mut PasteRoot, _: &NextCategory, _window, cx| {
-                actions::cycle_filter(this, true, cx);
+            cx.listener(|this: &mut PasteRoot, _: &NextCategory, window, cx| {
+                if this.search.focus_handle(cx).is_focused(window) {
+                    actions::cycle_filter(this, true, cx);
+                    cx.stop_propagation();
+                }
             }),
         )
         .capture_key_down(cx.listener(actions::handle_key_down))

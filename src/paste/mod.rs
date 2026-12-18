@@ -66,7 +66,6 @@ pub struct PasteRoot {
     pub detail_item: Option<i64>,
     pub detail_scroll: ScrollHandle,
     pub window_handle: AnyWindowHandle,
-    pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
     pub scroll: ScrollHandle,
     pub focus_handle: FocusHandle,
     pub toast: Option<Toast>,
@@ -130,16 +129,12 @@ pub fn create_root(
     let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索剪贴板…"));
     let category_input = cx.new(|cx| InputState::new(window, cx).placeholder("分类名称"));
     let window_handle = window.window_handle();
-    let enigo = Arc::new(Mutex::new(
-        enigo::Enigo::new(&enigo::Settings::default()).ok(),
-    ));
     let scroll = ScrollHandle::new();
 
     let overlay_for_new = overlay.clone();
     let store_for_new = store.clone();
     let search_for_new = search.clone();
     let category_input_for_new = category_input.clone();
-    let enigo_for_new = enigo.clone();
     let scroll_for_new = scroll.clone();
     let entity = cx.new(move |cx| {
         let overlay_for_sub = overlay_for_new.clone();
@@ -209,7 +204,6 @@ pub fn create_root(
             detail_item: None,
             detail_scroll: ScrollHandle::new(),
             window_handle,
-            enigo: enigo_for_new,
             scroll: scroll_for_new,
             focus_handle: cx.focus_handle(),
             toast: None,
