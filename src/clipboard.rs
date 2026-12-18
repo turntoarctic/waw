@@ -176,6 +176,7 @@ pub fn classify(last_hash: Option<u64>, s: &Sampled) -> Option<NewClip> {
         text: s.text.clone(),
         html: s.html.clone(),
         image_png,
+        source_app: None,
     })
 }
 
@@ -232,7 +233,10 @@ pub fn spawn_poller(
             if content_hash(&s1) != hash || Some(hash) == last_hash {
                 continue;
             }
-            if let Some(nc) = classify(last_hash, &s2) {
+            if let Some(mut nc) = classify(last_hash, &s2) {
+                // 在剪贴板稳定后立刻记录来源：优先剪贴板所有者窗口，
+                // 取不到时退回当前前台窗口，见 platform::clipboard_source_app。
+                nc.source_app = crate::platform::clipboard_source_app();
                 last_hash = Some(hash);
                 let _ = tx.send(nc);
             } else {
@@ -348,6 +352,7 @@ mod tests {
             html: Some("<b>hi</b> world".into()),
             image_png: None,
             pinned: false,
+            source_app: None,
         };
         assert_eq!(preview_text(&item), "hi world");
     }

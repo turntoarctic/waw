@@ -73,13 +73,17 @@ fn snapshot(root: &PasteRoot) -> ViewSnapshot {
             ClipKind::Text | ClipKind::RichText => Some(format!("{char_count} 字符").into()),
             ClipKind::Link => None,
         };
+        let age = match item.source_app.as_deref() {
+            Some(source) => format!("{} · {source}", format_age(item.ts, now)),
+            None => format_age(item.ts, now),
+        };
         cards.push(CardModel {
             id: item.id,
             variant: ordinal as u64,
             preview,
             kind,
             pinned: item.pinned,
-            age: format_age(item.ts, now).into(),
+            age: age.into(),
             detail,
             thumb,
             selected: ordinal == paste.selected,

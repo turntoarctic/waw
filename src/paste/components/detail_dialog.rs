@@ -76,12 +76,18 @@ impl Render for DetailWindow {
                     .unwrap_or_else(|| "图片".to_string()),
                 _ => format!("{} 字符", preview.chars().count()),
             };
+            let source = item
+                .source_app
+                .as_deref()
+                .map(|app| format!(" · 来自 {app}"))
+                .unwrap_or_default();
             let meta = format!(
-                "{} · {} · {}{}",
+                "{} · {} · {}{}{}",
                 kind.label(),
                 format_age(item.ts, current_time_ms()),
                 detail,
-                if item.pinned { " · 已置顶" } else { "" }
+                if item.pinned { " · 已置顶" } else { "" },
+                source
             );
             let body = if let Some(thumb) = thumb {
                 div()

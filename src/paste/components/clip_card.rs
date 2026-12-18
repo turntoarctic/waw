@@ -119,10 +119,12 @@ fn card_visual(model: &CardModel) -> Div {
         .bg(gradient(135., palette.from, palette.to))
         .child(
             div()
+                .w_full()
                 .flex()
                 .flex_col()
                 .gap(px(0.))
-                .px(px(10.))
+                .pl(px(10.))
+                .pr(px(46.))
                 .pt(px(4.))
                 .child(
                     div()
@@ -146,6 +148,7 @@ fn card_visual(model: &CardModel) -> Div {
                         .text_size(px(10.5))
                         .text_color(rgba(0xFFFFFFD9))
                         .line_height(px(13.))
+                        .truncate()
                         .child(model.age.clone()),
                 ),
         )

@@ -459,6 +459,7 @@ mod tests {
             html: None,
             image_png: None,
             pinned: false,
+            source_app: None,
         }
     }
 

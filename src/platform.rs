@@ -21,12 +21,79 @@ mod imp {
     use std::ptr;
 
     use super::build_cf_html;
-    use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, HGLOBAL, HWND};
     use windows::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+        CloseClipboard, EmptyClipboard, GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW,
+        SetClipboardData,
     };
     use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    use windows::core::PWSTR;
+
+    fn friendly_source_name(stem: &str) -> String {
+        match stem.to_ascii_lowercase().as_str() {
+            "msedge" => "Microsoft Edge".to_string(),
+            "chrome" => "Chrome".to_string(),
+            "firefox" => "Firefox".to_string(),
+            "code" => "VS Code".to_string(),
+            "devenv" => "Visual Studio".to_string(),
+            "wechat" | "weixin" => "微信".to_string(),
+            "qq" => "QQ".to_string(),
+            "notepad" => "记事本".to_string(),
+            "notepad++" => "Notepad++".to_string(),
+            "winword" => "Word".to_string(),
+            "excel" => "Excel".to_string(),
+            "powerpnt" => "PowerPoint".to_string(),
+            "explorer" => "文件资源管理器".to_string(),
+            "cmd" => "命令提示符".to_string(),
+            "windowsterminal" => "Windows Terminal".to_string(),
+            "powershell" | "pwsh" => "PowerShell".to_string(),
+            _ => stem.to_string(),
+        }
+    }
+
+    /// 尽可能识别当前剪贴板的来源应用。
+    ///
+    /// Windows 剪贴板不会持久保存来源信息：优先读取剪贴板所有者窗口
+    /// （OpenClipboard 传入的 hWnd），没有所有者时退回当前前台窗口。
+    /// 返回可执行文件名（常见应用转成友好名称）；如果无法访问该进程，
+    /// 或只是本程序自己刚写回的内容，则返回 None。
+    pub fn clipboard_source_app() -> Option<String> {
+        unsafe {
+            let owner = GetClipboardOwner().ok();
+            let hwnd = match owner {
+                Some(hwnd) if !hwnd.0.is_null() => hwnd,
+                _ => GetForegroundWindow(),
+            };
+            if hwnd.0.is_null() {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(HWND(hwnd.0), Some(&mut pid));
+            if pid == 0 || pid == std::process::id() {
+                return None;
+            }
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut buffer = [0u16; 1024];
+            let mut length = buffer.len() as u32;
+            let result = QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_FORMAT(0),
+                PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            );
+            let _ = CloseHandle(process);
+            result.ok()?;
+            let path = String::from_utf16_lossy(&buffer[..length as usize]);
+            let stem = std::path::Path::new(&path).file_stem()?.to_str()?;
+            (!stem.is_empty()).then(|| friendly_source_name(stem))
+        }
+    }
 
     fn alloc_bytes(bytes: &[u8]) -> windows::core::Result<HANDLE> {
         unsafe {
@@ -79,7 +146,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::write_clipboard_multi;
+pub use imp::{clipboard_source_app, write_clipboard_multi};
 
 #[cfg(target_os = "macos")]
 mod imp {
@@ -89,10 +156,14 @@ mod imp {
         let _ = (text, html);
         anyhow::bail!("macOS write_clipboard_multi: pending real-device verification")
     }
+
+    pub fn clipboard_source_app() -> Option<String> {
+        None
+    }
 }
 
 #[cfg(target_os = "macos")]
-pub use imp::write_clipboard_multi;
+pub use imp::{clipboard_source_app, write_clipboard_multi};
 
 #[cfg(test)]
 mod tests {

@@ -7,6 +7,7 @@ pub struct NewClip {
     pub text: Option<String>,
     pub html: Option<String>,
     pub image_png: Option<Vec<u8>>,
+    pub source_app: Option<String>,
 }
 
 /// 一条历史记录
@@ -19,6 +20,7 @@ pub struct ClipItem {
     pub html: Option<String>,
     pub image_png: Option<Vec<u8>>,
     pub pinned: bool,
+    pub source_app: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +91,21 @@ impl Store {
                 [],
             )?;
         }
+        let has_source_app = {
+            let mut stmt = conn.prepare("PRAGMA table_info(items)")?;
+            let columns = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let mut found = false;
+            for column in columns {
+                if column? == "source_app" {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+        if !has_source_app {
+            conn.execute("ALTER TABLE items ADD COLUMN source_app TEXT", [])?;
+        }
         let has_color = {
             let mut stmt = conn.prepare("PRAGMA table_info(categories)")?;
             let columns = stmt.query_map([], |r| r.get::<_, String>(1))?;
@@ -109,7 +126,7 @@ impl Store {
             // 旧版本按 id 轮换四种颜色；迁移后保持原有观感。
             conn.execute("UPDATE categories SET color = id % 4", [])?;
         }
-        conn.execute_batch("PRAGMA user_version = 5;")?;
+        conn.execute_batch("PRAGMA user_version = 6;")?;
         Ok(())
     }
 
@@ -132,20 +149,30 @@ impl Store {
             if newest == n.ts {
                 return Ok(None);
             }
-            self.conn
-                .execute("UPDATE items SET ts = ?1 WHERE id = ?2", [n.ts, id])?;
+            self.conn.execute(
+                "UPDATE items SET ts = ?1, source_app = COALESCE(?2, source_app) WHERE id = ?3",
+                rusqlite::params![n.ts, n.source_app.as_deref(), id],
+            )?;
             return Ok(Some(self.by_id(id)?));
         }
         self.conn.execute(
-            "INSERT INTO items (ts, hash, text, html, image) VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![n.ts, n.hash as i64, n.text, n.html, n.image_png],
+            "INSERT INTO items (ts, hash, text, html, image, source_app)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                n.ts,
+                n.hash as i64,
+                n.text,
+                n.html,
+                n.image_png,
+                n.source_app.as_deref()
+            ],
         )?;
         Ok(Some(self.by_id(self.conn.last_insert_rowid())?))
     }
 
     fn by_id(&self, id: i64) -> rusqlite::Result<ClipItem> {
         self.conn.query_row(
-            "SELECT id, ts, hash, text, html, image, pinned FROM items WHERE id = ?1",
+            "SELECT id, ts, hash, text, html, image, pinned, source_app FROM items WHERE id = ?1",
             [id],
             row_to_item,
         )
@@ -153,7 +180,7 @@ impl Store {
 
     pub fn recent(&self, limit: i64) -> rusqlite::Result<Vec<ClipItem>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, ts, hash, text, html, image, pinned FROM items ORDER BY ts DESC LIMIT ?1",
+            "SELECT id, ts, hash, text, html, image, pinned, source_app FROM items ORDER BY ts DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map([limit], row_to_item)?;
         rows.collect::<Result<_, _>>()
@@ -161,7 +188,7 @@ impl Store {
 
     pub fn older_than(&self, ts: i64, limit: i64) -> rusqlite::Result<Vec<ClipItem>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, ts, hash, text, html, image, pinned FROM items WHERE ts < ?1 ORDER BY ts DESC LIMIT ?2",
+            "SELECT id, ts, hash, text, html, image, pinned, source_app FROM items WHERE ts < ?1 ORDER BY ts DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map([ts, limit], row_to_item)?;
         rows.collect::<Result<_, _>>()
@@ -308,6 +335,7 @@ fn row_to_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<ClipItem> {
         html: r.get(4)?,
         image_png: r.get(5)?,
         pinned: r.get::<_, i64>(6)? != 0,
+        source_app: r.get(7)?,
     })
 }
 
@@ -325,6 +353,7 @@ mod tests {
             text: Some(text.into()),
             html: None,
             image_png: None,
+            source_app: None,
         }
     }
 
@@ -443,8 +472,36 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text.as_deref(), Some("legacy note"));
         assert!(!items[0].pinned);
+        assert_eq!(items[0].source_app, None);
+        let mut copied = clip(100, "from a real app");
+        copied.source_app = Some("Chrome".into());
+        let copied = s.upsert(&copied).unwrap().unwrap();
+        assert_eq!(copied.source_app.as_deref(), Some("Chrome"));
         let pinned = s.set_pinned(items[0].id, true).unwrap().unwrap();
         assert!(pinned.pinned);
+    }
+
+    #[test]
+    fn source_app_is_persisted_and_preserved_for_unknown_duplicates() {
+        let (_d, s) = open();
+        let mut first = clip(1, "same content");
+        first.source_app = Some("VS Code".into());
+        let item = s.upsert(&first).unwrap().unwrap();
+        assert_eq!(item.source_app.as_deref(), Some("VS Code"));
+        assert_eq!(
+            s.recent(10).unwrap()[0].source_app.as_deref(),
+            Some("VS Code")
+        );
+
+        // 没有来源（例如本程序自己写回剪贴板）时不能抹掉上一次识别到的来源。
+        let duplicate = clip(1, "same content");
+        let item = s.upsert(&duplicate).unwrap().unwrap();
+        assert_eq!(item.source_app.as_deref(), Some("VS Code"));
+
+        let mut recopied = clip(1, "same content");
+        recopied.source_app = Some("Chrome".into());
+        let item = s.upsert(&recopied).unwrap().unwrap();
+        assert_eq!(item.source_app.as_deref(), Some("Chrome"));
     }
 
     #[test]
