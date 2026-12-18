@@ -9,7 +9,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{AppContext as _, Bounds, QuitMode, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{
+    AppContext as _, Bounds, QuitMode, WindowBackgroundAppearance, WindowBounds, WindowOptions, px,
+    size,
+};
 
 use crate::clipboard;
 use crate::overlay::{self, Overlay};
@@ -52,6 +55,7 @@ fn open_toolbox_window(
                 cx,
             ))),
             titlebar: None, // 顶部保留透明拖拽条，没有标题文字或窗口按钮
+            window_background: WindowBackgroundAppearance::Transparent,
             is_resizable: false,
             is_minimizable: true,
             ..Default::default()

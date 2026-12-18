@@ -515,7 +515,8 @@ impl Render for SettingsPopover {
 
         let popup = div()
             .size_full()
-            .rounded(px(16.))
+            // 分类行圆角 9px + 内容水平内边距 12px，外层窗口与行卡片同心。
+            .rounded(px(22.))
             .overflow_hidden()
             .flex()
             .flex_col()

@@ -14,7 +14,7 @@
 ## 视觉方向
 
 - **窗口与定位**：主显示器底部居中，底边距离屏幕底部 `10px`（仍覆盖任务栏区域）；生产窗口使用 `WindowKind::PopUp`（Windows 上加 `WS_EX_TOPMOST`），因此层级最高、不会被其他普通窗口或任务栏盖住。窗口几何与面板等大，没有外层透明 padding、外层阴影或贴边全宽形态。
-- **整体**：暖奶油色面板 `#F3E8D7`（85% alpha，物理背景透过 DWM 亚克力模糊），24px 圆角、细浅色内描边 `PANEL_BORDER`；文本为深棕黑，次级文案为暖灰。Windows 11 通过 `acrylic.rs` 调用 `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW)`，已核对返回的 backdrop type 为 3。
+- **整体**：暖奶油色面板 `#F3E8D7`（85% alpha，物理背景透过 DWM 亚克力模糊），34px 圆角（18px 卡片圆角 + 16px 内容水平内边距，与外层卡片同心）、细浅色内描边 `PANEL_BORDER`；文本为深棕黑，次级文案为暖灰。Windows 11 通过 `acrylic.rs` 调用 `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW)`，已核对返回的 backdrop type 为 3。
 - **顶部 58px 导航条**：初始状态居中排列「搜索图标 → 分类标签条 → 最右侧加号」，右上角另有 `…`（打开独立透明 popover 窗口，见下表）。**默认没有文本/链接/图片/收藏这些内置分类，只保留一个「剪贴板」分类**；自定义分类按创建顺序接在它后面。当前分类是蓝底白字胶囊（`ACCENT`），当前分类高度 28px、左右内边距 10px，其他标签内边距 6px、间距 6px。分类过多时**只有中间的自定义分类条横向滚动**——搜索按钮与「剪贴板」标签固定在最左侧，`+` 和 `…` 固定在右侧；选中或新增分类会自动把对应自定义分类滚入可视区（行内滚轮也可横向滚动）。
 - **内容区**：`200×180` 彩色卡片（18px 圆角），间距 `12px`，左右 padding `16px`；**分类栏到卡片的上间距只留 `8px`**，下边距 `30px` 给 toast 留空间。窗口高因此从 300px 收到 **276px**（物理截图 `1882×346`）；在 1920 屏幕、1536 逻辑宽度下宽约 `1504px`，`7×200 + 6×12 = 1472px` 正好等宽铺满内容区，7 张完整卡片均匀分布、没有半张残缺卡片。更窄屏幕会露出下一张的边缘；超出宽度时卡片轨道仍可横向滚动，方向键自动把选中项滚入可视区。
 - **卡片结构**（`paste/components/clip_card.rs`）：
@@ -69,7 +69,7 @@
 
 ## 工具箱窗口：小组件看板（2026-12-18）
 
-- 固定窗口 `760×376` 逻辑像素，`is_resizable: false`，不可缩小、放大或最大化；上下左右外边距与卡片间距统一为 `12px`，卡片内部 padding 为 `10px`。
+- 固定窗口 `760×376` 逻辑像素，`is_resizable: false`，不可缩小、放大或最大化；上下左右外边距与卡片间距统一为 `12px`，卡片内部 padding 为 `10px`。窗口背景透明、根节点 `rounded(32px) + overflow_hidden()` 裁切；32px 外窗圆角 = 20px 卡片圆角 + 12px 间距，与四个角上的卡片同心。剪贴板外窗用 34px、设置 popover 用 22px（9px 分类行圆角 + 12px 内容内边距），三层窗口都按各自内容卡片的圆角加内边距来匹配。
 - 暖灰底（`#F4F1EA`）上的 **天气主导布局**：左上角是最大的天气卡（默认约 `434×190`），右侧上下排列 OCR / 密码管理两张小卡（约 `290×89`），底部并排剪贴板 / 截图（约 `362×150`）；上下左右外边距与卡片间距统一 `12px`。天气卡高度与右侧两张小卡高度之和对齐，底部两张卡等宽。
 - 顶部是一条 `12px` 高的**空白拖拽区**（没有标题、图标，也没有窗口按钮）；操作反馈会在拖拽区中央短暂显示一行浅色提示（1.8 秒后消失）。窗口拿到过焦点后一旦失去焦点就直接调用 `remove_window()` 关闭。
 - **天气** 卡片：后台线程请求 Open-Meteo 的**未来五天**预报（北京，`forecast_days=5`，`weather_code`、最高/最低温），显示今天 / 明天 / 后天 / 周几、天气图标、最高最低温与日期；正在加载显示「正在获取天气…」，失败显示错误与「点击刷新重试」。卡片内没有「刷新/设置」按钮，**单击整张天气卡**就会重新请求。HTTP 客户端使用 `ureq`，自动读取代理环境变量。
@@ -123,6 +123,7 @@ Windows 的剪贴板同一时刻只能由一个线程安全地操作。后台轮
 - 颜色下拉验收：点击 `+` 后行内编辑器只显示一个「当前圆点 + 向下箭头」按钮；点击后浮层出现在按钮下方，展开 6 个带选中勾的色点，选择青色后 `categories.color` 从默认 0 变为 5，名称输入框仍保持编辑焦点，按回车可保存名称。设置 popover 的编辑行同样显示颜色下拉按钮，展开后浮层翻到按钮上方；选择蓝色后当前色点立即变蓝、浮层关闭、`categories.color` 变为 3，且消息显示「已更新分类颜色」。按 Esc 只关闭颜色浮层，设置 popover 仍保持打开。单测同时校验颜色更新与重开数据库后的持久化。
 - 回车关闭设置：popover 第三行显示「回车复制后关闭窗口」开关，打开后 `settings` 表写入 `enter_closes_window = 1`；`overlay_state` 启动时读取该值（单测覆盖）。此功能依赖 `copy_selected` 的成功分支；复制失败仍显示错误 toast 并保持打开。窗口关闭不能在该按键 capture 回调里直接调用 `overlay::close`（会清掉 `Overlay.window` 状态但 `remove_window` 失败，留下僵尸窗口并让后续设置 popover 打不开），因此 `copy_selected`（以及空闲时的 Esc 关闭）改为 10ms 后在 `AsyncApp::update` 的 App 上下文里关闭。实测：开启后按 Enter 能写回剪贴板并移除剪贴板窗口；重新从工具箱打开后 `…` 能正常弹出设置窗口并点击关闭，Esc 也能正常关闭剪贴板窗口。
 - 卡片移动与详情验收：5 条预置数据时点 `+` 新建分类，界面显示空分类占位且 SQLite 中该分类没有 `item_categories` 成员；把卡片拖到分类名称后写入对应成员，拖到「剪贴板」会清除自定义归属。右键第一张卡片显示「查看详情 / 移动」菜单；点「查看详情」出现居中弹窗，显示「文本 · 2 分钟前 · 37 字符」及完整两行正文，Esc 可关闭；右键 →「移动」显示包含「剪贴板」和 5 个带色点自定义分类的选择列表，点击「新分类」后 toast 显示「已移动到「新分类」」，SQLite 中该条目的旧归属被清理并只剩 `(1, 1)` 这一条目标归属。
+- 窗口圆角验收：工具箱根视图 `rounded(32px)` 且窗口背景透明，四周 12px 间距内的 20px 圆角卡片与外窗同心；剪贴板面板 `PANEL_RADIUS` 从 24 调到 34，设置 popover 外框从 16 调到 22；三张更新后的截图分别为 `toolbox-widgets.png`（逻辑 `760×376` / 物理 `952×471`）、`clipboard-overlay-main.png`（`1504×276` / `1882×346`）、`category-settings.png`（`360×320` / `452×401`），标题、按钮与卡片布局都完整落在新的圆角内，圆角边缘由透明窗口与 `overflow_hidden` 裁切。
 - 截图见 `docs/screenshots/clipboard-overlay-main.png`、`clipboard-overlay-search.png`、`clipboard-overlay-copy-success.png`、`category-color-dropdown.png`、`category-color-dropdown-settings.png`、`clipboard-overlay-many-categories.png`、`category-settings.png`、`clipboard-card-context-menu.png`、`clipboard-card-move-menu.png`、`clipboard-card-detail.png`、`toolbox-widgets.png`。
 
 > 自动化截图使用 debug-only 的普通顶层窗口开关（让 CUA 能列出工具浮窗）；生产运行的窗口类型仍是 `WindowKind::PopUp`（Windows 上 WS_EX_TOOLWINDOW | WS_EX_TOPMOST），失焦自动关闭没有被关闭。
