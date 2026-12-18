@@ -26,7 +26,6 @@ fn scroll_active_category(root: &PasteRoot) {
                 .categories
                 .iter()
                 .position(|category| category.id == category_id)
-                .map(|index| index + 1)
                 .unwrap_or(0)
         } else {
             0

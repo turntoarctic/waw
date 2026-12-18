@@ -114,11 +114,11 @@ pub fn render(
             .gap(px(6.))
             .overflow_x_scroll()
             .track_scroll(&root.category_scroll);
-        #[allow(clippy::single_element_loop)]
-        for tab in [Filter::All] {
+        let all_tab = {
+            let tab = Filter::All;
             let active = active_category.is_none() && tab == filter;
             let id: gpui_kit::SharedString = format!("filter-{}", tab_label(tab)).into();
-            let button = if active {
+            if active {
                 div()
                     .id(id)
                     .h(px(28.))
@@ -159,9 +159,8 @@ pub fn render(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_filter(this, tab, cx);
                     }))
-            };
-            tabs = tabs.child(button);
-        }
+            }
+        };
 
         for category in categories {
             let category_id = category.id;
@@ -265,9 +264,10 @@ pub fn render(
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(14.))
+            .gap(px(8.))
             .px(px(46.))
             .child(search_button)
+            .child(all_tab)
             .child(tabs)
             .child(add_button)
             .child(more_button);
@@ -348,8 +348,8 @@ pub fn render(
         .gap(px(3.))
         .overflow_x_scroll()
         .track_scroll(&root.category_scroll);
-    #[allow(clippy::single_element_loop)]
-    for tab in [Filter::All] {
+    let all_dot = {
+        let tab = Filter::All;
         let active = active_category.is_none() && tab == filter;
         let id: gpui_kit::SharedString = format!("category-dot-{}", tab_label(tab)).into();
         let marker = div()
@@ -369,7 +369,7 @@ pub fn render(
         } else {
             marker.bg(rgba(tab_color(tab)))
         };
-        let button = div()
+        div()
             .id(id)
             .size(px(24.))
             .rounded_full()
@@ -387,9 +387,8 @@ pub fn render(
             .child(marker)
             .on_click(cx.listener(move |this, _, _, cx| {
                 actions::select_filter(this, tab, cx);
-            }));
-        dots = dots.child(button);
-    }
+            }))
+    };
     for category in categories {
         let category_id = category.id;
         let active = active_category == Some(category_id);
@@ -444,9 +443,10 @@ pub fn render(
         .flex()
         .items_center()
         .justify_center()
-        .gap(px(14.))
+        .gap(px(8.))
         .px(px(46.))
         .child(search_box)
+        .child(all_dot)
         .child(dots)
         .child(add_button)
         .child(more_button)

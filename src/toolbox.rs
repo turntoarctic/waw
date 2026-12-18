@@ -359,14 +359,14 @@ fn weather_day(day: &WeatherDay, accent: u32) -> Div {
         .gap(px(1.))
         .child(
             div()
-                .text_size(px(9.5))
+                .text_size(px(10.5))
                 .text_color(rgba(INK_SOFT))
                 .child(day.label),
         )
-        .child(icon(weather_icon(day.code), 22.).text_color(rgba(accent)))
+        .child(icon(weather_icon(day.code), 25.).text_color(rgba(accent)))
         .child(
             div()
-                .text_size(px(11.5))
+                .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgba(INK))
                 .child(format!(
@@ -377,7 +377,7 @@ fn weather_day(day: &WeatherDay, accent: u32) -> Div {
         )
         .child(
             div()
-                .text_size(px(9.))
+                .text_size(px(9.5))
                 .text_color(rgba(INK_SOFT))
                 .child(day.date.clone()),
         )
@@ -386,12 +386,12 @@ fn weather_day(day: &WeatherDay, accent: u32) -> Div {
 fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
     let accent = 0x2469A8;
     let subtitle = match weather {
-        WeatherState::Ready(report) => format!("{} · 两天预报", report.city),
-        _ => "北京 · 两天预报".to_string(),
+        WeatherState::Ready(report) => format!("{} · 未来五天", report.city),
+        _ => "北京 · 未来五天".to_string(),
     };
     let body = match weather {
         WeatherState::Loading => div()
-            .h(px(58.))
+            .h(px(86.))
             .flex()
             .items_center()
             .justify_center()
@@ -401,7 +401,7 @@ fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
             .child(icon(IconName::LoaderCircle, 15.).text_color(rgba(accent)))
             .child("正在获取天气…"),
         WeatherState::Error(error) => div()
-            .h(px(58.))
+            .h(px(86.))
             .flex()
             .flex_col()
             .items_center()
@@ -421,14 +421,22 @@ fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
                     .truncate()
                     .child(format!("点击刷新重试 · {error}")),
             ),
-        WeatherState::Ready(report) => div()
-            .h(px(58.))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .child(weather_day(&report.days[0], accent))
-            .child(div().w(px(1.)).h(px(42.)).bg(rgba(0x2469A829)))
-            .child(weather_day(&report.days[1], accent)),
+        WeatherState::Ready(report) => {
+            let mut forecast = div().h(px(86.)).w_full().flex().items_center().gap(px(2.));
+            for (index, day) in report.days.iter().enumerate() {
+                if index > 0 {
+                    forecast = forecast.child(
+                        div()
+                            .w(px(1.))
+                            .h(px(44.))
+                            .flex_shrink_0()
+                            .bg(rgba(0x2469A829)),
+                    );
+                }
+                forecast = forecast.child(weather_day(day, accent));
+            }
+            forecast
+        }
     };
 
     let refresh = soft_button("weather-refresh".into(), "刷新", true)
@@ -810,26 +818,39 @@ impl Render for Toolbox {
         let weather_card = weather_card(&self.weather, cx);
 
         let viewport = window.viewport_size();
-        let board_inner_height = (viewport.height.as_f32() - 28. - 10.).max(0.);
         let board_width = viewport.width.as_f32().min(820.);
-        let card_width = ((board_width - 20. - 20.) / 3.).max(180.);
-        // 五张卡片同一宽度、同一高度；3 列 × 2 行对齐，右下角留空。
-        let card_height = ((board_inner_height - 10.) / 2.).clamp(140., 170.);
+        let board_inner_width = (board_width - 20.).max(0.);
+        let board_inner_height = (viewport.height.as_f32() - 28. - 10.).max(0.);
+        let top_height = ((board_inner_height - 10.) * 0.64).clamp(220., 300.);
+        let bottom_height = (board_inner_height - 10. - top_height).max(110.);
+        let weather_width = ((board_inner_width - 10.) * 0.60).round().max(360.);
+        let right_width = (board_inner_width - 10. - weather_width).max(220.);
+        let right_card_height = ((top_height - 10.) / 2.).max(95.);
+        let bottom_width = ((board_inner_width - 10.) / 2.).round();
 
-        let row_one = div()
+        // 布局：左侧大天气（五天）；右侧上下两个小卡（OCR、密码）；底部剪贴板 + 截图。
+        let top = div()
             .w_full()
             .flex()
             .gap(px(10.))
-            .child(clipboard_card.w(px(card_width)).h(px(card_height)))
-            .child(screenshot.w(px(card_width)).h(px(card_height)))
-            .child(weather_card.w(px(card_width)).h(px(card_height)));
-        let row_two = div()
+            .child(weather_card.w(px(weather_width)).h(px(top_height)))
+            .child(
+                div()
+                    .w(px(right_width))
+                    .h(px(top_height))
+                    .flex_shrink_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(ocr.w_full().h(px(right_card_height)))
+                    .child(password.w_full().h(px(right_card_height))),
+            );
+        let bottom = div()
             .w_full()
             .flex()
             .gap(px(10.))
-            .child(ocr.w(px(card_width)).h(px(card_height)))
-            .child(password.w(px(card_width)).h(px(card_height)))
-            .child(div().w(px(card_width)).h(px(card_height)).flex_shrink_0());
+            .child(clipboard_card.w(px(bottom_width)).h(px(bottom_height)))
+            .child(screenshot.w(px(bottom_width)).h(px(bottom_height)));
 
         let board = div()
             .w_full()
@@ -841,8 +862,8 @@ impl Render for Toolbox {
             .gap(px(10.))
             .px(px(10.))
             .pb(px(10.))
-            .child(row_one)
-            .child(row_two);
+            .child(top)
+            .child(bottom);
 
         div()
             .size_full()
