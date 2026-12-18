@@ -32,6 +32,10 @@
 
 ![移动卡片到分类](docs/screenshots/clipboard-card-move-menu.png)
 
+分类较多时，「移动」菜单会限制最大高度并滚动自定义分类列表；顶部显示分类总数和「滚动查看更多」提示，「剪贴板」及菜单标题固定在上方，滚轮可一直滚到最后创建的分类：
+
+![分类较多时可滚动的移动菜单](docs/screenshots/clipboard-card-move-menu-scrolled.png)
+
 详情弹窗显示完整文本（可滚动）/ 图片以及类型、时间、字数或尺寸、置顶状态：
 
 ![卡片详情弹窗](docs/screenshots/clipboard-card-detail.png)

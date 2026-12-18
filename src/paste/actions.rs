@@ -361,6 +361,7 @@ pub fn open_card_menu(
             y: position.y.as_f32(),
             show_move: false,
         });
+        root.menu_scroll = gpui_kit::ScrollHandle::new();
         root.detail_item = None;
     }
     root.clear_toast();
@@ -370,6 +371,7 @@ pub fn open_card_menu(
 pub fn show_card_menu_move(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
     if let Some(menu) = root.card_menu.as_mut() {
         menu.show_move = true;
+        root.menu_scroll = gpui_kit::ScrollHandle::new();
         cx.notify();
     }
 }

@@ -1,6 +1,7 @@
 //! 卡片右键菜单：查看详情，或选择目标分类来完成移动。
 
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     BoxShadow, Context, Div, ElementId, FontWeight, InteractiveElement as _, ParentElement as _,
     SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div, px, rgba,
@@ -83,7 +84,7 @@ pub fn render(
         (preview, paste.categories.clone(), paste.active_category)
     };
 
-    let width = 196.;
+    let width = if menu.show_move { 228. } else { 196. };
     let max_height = (viewport_height - 16.).max(140.);
     let estimated_height = if menu.show_move {
         34. + (categories.len() as f32 + 1.) * 32. + 14.
@@ -132,6 +133,34 @@ pub fn render(
         );
 
     if menu.show_move {
+        let list_max_height = (max_height - 80.).max(72.);
+        menu_box = menu_box.child(
+            div()
+                .px(px(6.))
+                .pt(px(4.))
+                .pb(px(2.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(10.))
+                .text_color(rgba(TEXT_MUTED))
+                .child(format!("移动到分类 · {} 个", categories.len() + 1))
+                .when(categories.len() > 5, |this| this.child("滚动查看更多")),
+        );
+        menu_box = menu_box.child(
+            div().px(px(4.)).pb(px(4.)).child(
+                menu_row(
+                    "card-menu-to-clipboard",
+                    "剪贴板",
+                    Some(IconName::Clipboard),
+                    active_category.is_none(),
+                )
+                .on_click(cx.listener(move |this, _ev, _window, cx| {
+                    actions::move_item_to_category(this, menu.item_id, None, cx);
+                })),
+            ),
+        );
+        menu_box = menu_box.child(div().mx(px(8.)).h(px(1.)).bg(rgba(BORDER_SOFT)));
         let mut list = div()
             .id("card-menu-move-list")
             .flex()
@@ -139,28 +168,20 @@ pub fn render(
             .gap(px(2.))
             .overflow_y_scroll()
             .track_scroll(&root.menu_scroll)
+            .max_h(px(list_max_height))
             .px(px(4.))
+            .pt(px(3.))
             .pb(px(6.));
-        list = list.child(
-            div()
-                .px(px(6.))
-                .pt(px(4.))
-                .pb(px(2.))
-                .text_size(px(10.))
-                .text_color(rgba(TEXT_MUTED))
-                .child("移动到分类"),
-        );
-        list = list.child(
-            menu_row(
-                "card-menu-to-clipboard",
-                "剪贴板",
-                Some(IconName::Clipboard),
-                active_category.is_none(),
-            )
-            .on_click(cx.listener(move |this, _ev, _window, cx| {
-                actions::move_item_to_category(this, menu.item_id, None, cx);
-            })),
-        );
+        if categories.is_empty() {
+            list = list.child(
+                div()
+                    .px(px(6.))
+                    .py(px(8.))
+                    .text_size(px(10.5))
+                    .text_color(rgba(TEXT_MUTED))
+                    .child("还没有自定义分类，使用顶部 + 新建"),
+            );
+        }
         for category in &categories {
             let category_id = category.id;
             let current = active_category == Some(category_id);
