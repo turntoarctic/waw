@@ -222,8 +222,8 @@ pub fn open_detail_window(o: &Arc<Mutex<Overlay>>, item_id: i64, cx: &mut App) {
             origin: point(px(0.), px(0.)),
             size: size(px(1440.), px(900.)),
         });
-    let width = 600_f32.min(display.size.width.as_f32() - 80.).max(320.);
-    let height = 400_f32.min(display.size.height.as_f32() - 80.).max(260.);
+    let width = 760_f32.min(display.size.width.as_f32() - 80.).max(320.);
+    let height = 560_f32.min(display.size.height.as_f32() - 80.).max(260.);
     let x = display.origin.x.as_f32() + (display.size.width.as_f32() - width) / 2.;
     let y = display.origin.y.as_f32() + (display.size.height.as_f32() - height) / 2.;
     let bounds = Bounds {
@@ -245,7 +245,7 @@ pub fn open_detail_window(o: &Arc<Mutex<Overlay>>, item_id: i64, cx: &mut App) {
             focus: true,
             show: true,
             titlebar: None,
-            is_movable: false,
+            is_movable: true,
             is_resizable: false,
             ..Default::default()
         },

@@ -148,7 +148,7 @@ pub fn handle_key_down(
         return;
     }
 
-    // Enter / Esc 的按住重复不再触发：避免一次长按发出多次复制。
+    // Enter / Ctrl+Enter / Esc 的按住重复不再触发：避免一次长按发出多次复制或预览。
     if !ev.is_held {
         match key {
             "escape" => {
@@ -165,7 +165,11 @@ pub fn handle_key_down(
                 return;
             }
             "enter" => {
-                copy_selected(root, cx);
+                if command && !mods.alt && !mods.function {
+                    preview_selected(root, cx);
+                } else {
+                    copy_selected(root, cx);
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -377,6 +381,13 @@ pub fn open_card_detail(root: &mut PasteRoot, item_id: i64, cx: &mut Context<Pas
     root.card_menu = None;
     root.overlay.lock().unwrap().detail_requested = Some(item_id);
     cx.notify();
+}
+
+/// Ctrl+Enter：打开当前选中条目的独立详情窗口（不写入剪贴板）。
+pub fn preview_selected(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
+    if let Some(item_id) = selected_id(root) {
+        open_card_detail(root, item_id, cx);
+    }
 }
 
 /// 把卡片移动到分类：一个条目只属于一个自定义分类；`None` 表示移回默认「剪贴板」。

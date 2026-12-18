@@ -6,7 +6,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, BoxShadow, Context, FocusHandle, FontWeight, ImageSource, InteractiveElement as _,
     IntoElement, ObjectFit, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px, rgba,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, WindowControlArea, div,
+    img, px, rgba,
 };
 
 use crate::overlay::Overlay;
@@ -173,6 +174,12 @@ impl Render for DetailWindow {
                     .justify_between()
                     .child(
                         div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .window_control_area(WindowControlArea::Drag)
                             .text_size(px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgba(TEXT_PRIMARY))
@@ -210,7 +217,7 @@ impl Render for DetailWindow {
                     .flex_shrink_0()
                     .text_size(px(9.5))
                     .text_color(rgba(TEXT_MUTED))
-                    .child("按 Esc 或点击右上角关闭"),
+                    .child("拖动标题栏移动 · 按 Esc 或点击右上角关闭"),
             )
     }
 }
