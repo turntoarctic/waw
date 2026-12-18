@@ -38,6 +38,20 @@ fn content_animation_key(snap: &ViewSnapshot) -> u64 {
     snap.query.hash(&mut hasher);
     for card in &snap.cards {
         card.id.hash(&mut hasher);
+        card.pinned.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn header_animation_key(snap: &ViewSnapshot, search_active: bool) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    snap.filter.label().hash(&mut hasher);
+    snap.active_category.hash(&mut hasher);
+    search_active.hash(&mut hasher);
+    for category in &snap.categories {
+        category.id.hash(&mut hasher);
+        category.name.hash(&mut hasher);
+        category.color.hash(&mut hasher);
     }
     hasher.finish()
 }
@@ -119,6 +133,15 @@ pub fn render(
             active_category: snap.active_category,
         },
     );
+    let search_active = root.search.focus_handle(cx).is_focused(window) || !snap.query.is_empty();
+    let header = header.with_animation(
+        gpui_kit::SharedString::from(format!(
+            "clipboard-header-{}",
+            header_animation_key(&snap, search_active)
+        )),
+        Animation::new(Duration::from_millis(170)).with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+        |element, delta| element.opacity(delta),
+    );
 
     let content = if snap.cards.is_empty() {
         div()
@@ -190,7 +213,8 @@ pub fn render(
         .child(content);
 
     if let Some(current) = &root.toast {
-        panel = panel.child(toast::render(current));
+        let epoch = root.toast_epoch;
+        panel = panel.child(toast::render(current, epoch));
     }
 
     let mut shell = div()
@@ -201,13 +225,22 @@ pub fn render(
         .track_focus(&root.focus_handle)
         .child(panel);
     let viewport = window.viewport_size();
-    if root.card_menu.is_some() {
-        shell = shell.child(card_menu::render(
-            root,
-            viewport.width.as_f32(),
-            viewport.height.as_f32(),
-            cx,
-        ));
+    if let Some(menu) = root.card_menu {
+        shell = shell.child(
+            card_menu::render(root, viewport.width.as_f32(), viewport.height.as_f32(), cx)
+                .with_animation(
+                    gpui_kit::SharedString::from(format!(
+                        "clipboard-card-menu-{}-{}-{}-{}",
+                        menu.item_id,
+                        menu.show_move,
+                        menu.x.to_bits(),
+                        menu.y.to_bits()
+                    )),
+                    Animation::new(Duration::from_millis(140))
+                        .with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+                    |element, delta| element.opacity(delta),
+                ),
+        );
     }
     if let Some(picker) = root.color_picker {
         let picker_category_id = picker.category_id;
@@ -221,19 +254,32 @@ pub fn render(
                 .map(|category| category.color)
                 .unwrap_or(0)
         };
-        shell = shell.child(color_picker::render(
-            selected,
-            picker,
-            "header-color-option",
-            (viewport.width.as_f32(), viewport.height.as_f32()),
-            cx,
-            move |this, color, window, cx| {
-                actions::set_category_color(this, picker_category_id, color, window, cx);
-            },
-            |this, window, cx| {
-                actions::close_color_picker(this, window, cx);
-            },
-        ));
+        shell = shell.child(
+            color_picker::render(
+                selected,
+                picker,
+                "header-color-option",
+                (viewport.width.as_f32(), viewport.height.as_f32()),
+                cx,
+                move |this, color, window, cx| {
+                    actions::set_category_color(this, picker_category_id, color, window, cx);
+                },
+                |this, window, cx| {
+                    actions::close_color_picker(this, window, cx);
+                },
+            )
+            .with_animation(
+                gpui_kit::SharedString::from(format!(
+                    "clipboard-header-color-picker-{}-{}-{}",
+                    picker.category_id,
+                    picker.x.to_bits(),
+                    picker.y.to_bits()
+                )),
+                Animation::new(Duration::from_millis(140))
+                    .with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+                |element, delta| element.opacity(delta),
+            ),
+        );
     }
     shell
         .key_context("PastePanel")

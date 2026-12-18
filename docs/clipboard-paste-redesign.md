@@ -89,6 +89,15 @@
 - `NewClip.source_app: Option<String>` 与 `ClipItem.source_app: Option<String>` 对应 SQLite `items.source_app TEXT`。`Store::open` 用 `PRAGMA table_info(items)` 检测缺失列并原地 `ALTER TABLE` 添加，`user_version` 升到 6，历史记录保持 NULL。`upsert` 插入时写入来源；重复内容再次复制时 `UPDATE ... source_app = COALESCE(?new, source_app)`，已知来源更新为新复制来源，未知来源（包括本程序写回时检测到自己的窗口）不覆盖上次识别结果。
 - 排序键：`pinned DESC, ts DESC, id DESC`。存储层仍按时间分页，内存里按置顶优先排序。
 
+## 动画与反馈
+
+- **面板入场**：窗口根节点 `clipboard-panel-in`，220ms 淡入并从下向上滑入 18px。
+- **顶部栏**：`clipboard-header-<hash>`，170ms 淡入；hash 包含筛选、当前分类、搜索态、全部分类的 id / 名称 / 颜色，所以切换分类/筛选、展开或收起搜索、分类改名、改色时顶部栏重播。搜索框内持续输入文字不会重播（只看搜索是否激活）。
+- **卡片区**：`clipboard-content-<hash>`，160ms 淡入上滑 5px；hash 包含筛选、当前分类、查询词、可见卡片 id 的顺序和置顶状态（新增、删除、移动、置顶都会换成新内容淡入）。卡片自身另有 `clip-card-selection-{id}-{variant}-{selected}` 的 190ms 选择脉冲：被选中的卡片用半个正弦波上抬 3.5px 后落回，点击或方向键切换时只动画新旧选中的卡片，不移动列表布局。
+- **反馈条**：toast 的 210ms 淡入 + 从下向上滑入 8px 包在内部胶囊上，外层保持 absolute bottom 8px，不会挤压卡片列表；动画 id 使用 `toast_epoch`，连续复制会重新播放。
+- **浮层**：右键主菜单/移动列表用 `item_id + show_move + x + y` 作为 140ms 淡入的 key，切换主菜单和移动列表也重播；头部与设置里的颜色下拉同样用分类 id/坐标 key 做 140ms 淡入。这些浮层本身是 absolute，动画只改 opacity，避免 `relative()` 覆盖绝对定位导致布局跳动。
+- **独立窗口**：设置 popover 210ms 淡入上滑 10px，窗口内分类行列表用分类 id/名称/颜色及编辑目标做 hash，160ms 淡入上滑 4px；详情窗口 220ms 淡入上滑 12px。GPUI 的 `with_animation` 同时遵循系统 reduce-motion 设置。
+
 ## 拆分与职责
 
 | 模块 | 职责 |
@@ -126,6 +135,7 @@ Windows 的剪贴板同一时刻只能由一个线程安全地操作。后台轮
 - 回车关闭设置：popover 第三行显示「回车复制后关闭窗口」开关，打开后 `settings` 表写入 `enter_closes_window = 1`；`overlay_state` 启动时读取该值（单测覆盖）。此功能依赖 `copy_selected` 的成功分支；复制失败仍显示错误 toast 并保持打开。窗口关闭不能在该按键 capture 回调里直接调用 `overlay::close`（会清掉 `Overlay.window` 状态但 `remove_window` 失败，留下僵尸窗口并让后续设置 popover 打不开），因此 `copy_selected`（以及空闲时的 Esc 关闭）改为 10ms 后在 `AsyncApp::update` 的 App 上下文里关闭。实测：开启后按 Enter 能写回剪贴板并移除剪贴板窗口；重新从工具箱打开后 `…` 能正常弹出设置窗口并点击关闭，Esc 也能正常关闭剪贴板窗口。
 - 天气缓存：`cached_beijing()` 只返回 TTL（30 分钟）内的报告，`fetch_beijing()` 成功后才写入带 `Instant` 的全局缓存；`Toolbox::ensure_weather` 在窗口重建时走缓存分支，点击天气卡仍走强制刷新。单测验证了新鲜条目返回 `Some`、超过 TTL 返回 `None`；`cargo test` 共 35 项通过。
 - 来源应用验收：隔离数据库预置 3 张带来源的卡片，Chrome 卡片头部显示「刚刚 · Chrome」，微信卡片显示「1 分钟前 · 微信」，无来源旧卡片只显示时间（见 `clipboard-overlay-source-app.png`）。开启真实轮询后，由独立的 PowerShell 进程写入 `SOURCE-APP-PROBE-20261218`，1.2 秒内新条目落库，`source_app = 'PowerShell'`，面板头部同步显示「刚刚 · PowerShell」；同时由旧记录校验 `source_app` 为 NULL 时布局正常。`open_migrates_v1_table_without_losing_history` 覆盖旧表补列与旧记录 NULL，`source_app_is_persisted_and_preserved_for_unknown_duplicates` 覆盖来源更新/未知不覆盖逻辑。
+- 操作动画验收：按 `→` 切换选中卡片时新选中卡片短暂上抬；按 Enter 复制时 toast 淡入上滑且四张卡片仍保持完整高度（修复了把 `relative().top` 套到 absolute toast 上导致列表被挤压的问题）；按 `c` 展开搜索和按两次 Esc 收起时顶部栏与卡片区正常过渡，搜索输入仍可编辑；右键菜单和「移动」子菜单仍出现在原坐标；Ctrl+Enter 打开的详情窗口保持 760×560、可拖动且正常关闭。
 - 卡片移动与详情验收：5 条预置数据时点 `+` 新建分类，界面显示空分类占位且 SQLite 中该分类没有 `item_categories` 成员；把卡片拖到分类名称后写入对应成员，拖到「剪贴板」会清除自定义归属。新增验收：在「剪贴板」视图拖动卡片时，鼠标下跟随的是与真实卡片同尺寸、同内容、同选中描边的整张卡片预览（见 `clipboard-card-drag.png`）；松手移到「新分类」后，当前「剪贴板」列表从 4 张变为 3 张（被拖的那张立即消失），SQLite 中该条目的旧归属被清理并只剩 `(1, 1)` 这一条目标归属。右键第一张卡片显示「查看详情 / 移动 / 删除」菜单；点「查看详情」改为新开独立详情窗口，显示「文本 · 1 分钟前 · 408 字符」及完整可滚动正文（新截图 `clipboard-card-detail.png`）；右键 →「移动」显示包含「剪贴板」和自定义分类的选择列表。右键 →「删除」后菜单关闭，当前列表从 3 张变为 2 张，SQLite 中该条目已不存在。模型测试 `moved_item_leaves_clipboard_inbox_and_enters_target_category` 覆盖默认收件箱从 2 张变 1 张、目标分类出现该条目、移回剪贴板后重新出现。
 - 独立详情窗口验收：右键「查看详情」或选中卡片按 `Ctrl+Enter` 后窗口列表新增第三个顶层窗口，客户区 `760×560`（CUA 含透明边框的窗口范围 `968×709`），位于屏幕居中；底层剪贴板窗口仍然保留，详情打开时不触发失焦关闭。窗口内是 `条目详情` 标题、关闭 X、类型/时间/字数元信息、可滚动正文和底部「拖动标题栏移动 · 按 Esc 或点击右上角关闭」提示；独立窗口使用与其它窗口一致的 16px 原生圆角。窗口 `is_movable: true` 且标题区域使用 `WindowControlArea::Drag`，拖动后窗口位置从 `(476,186)` 变为 `(488,158)`。Ctrl+Enter 预览前后剪贴板哨兵值不变；关闭详情后普通 Enter 仍复制成功并显示绿色 toast。详情失去焦点时由事件桥关闭并重新激活剪贴板窗口（可在设置/关闭后回到剪贴板继续操作）。
 - 窗口圆角验收：所有顶层窗口及窗口内浮层统一为 16px：工具箱根视图 `rounded(16px)` 且窗口背景透明，剪贴板 `PANEL_RADIUS = 16`，设置 popover 外框 16px，独立详情窗口也在创建时 `apply_rounded(window, 16.)`；右键菜单和颜色下拉的圆角也改为 16px。原生 `SetWindowRgn` 的半径同步改为 16px。仅靠透明的 GPUI 根视图时，窗口四个角仍会露出白色窗口背景；`window_shape::apply_rounded` 为 toolbox / 剪贴板 / 设置 / 详情四个 HWND 调用 `CreateRoundRectRgn + SetWindowRgn`，并在 Windows 因首次 `SetWindowRgn` 添加隐形非客户边框后重新按 `GetClientRect + ClientToScreen` 计算偏移并二次裁切。这样原生圆角区域与内容根视图完全重合，不再有白色环：实测对角线上首个不透明像素直接是 content 颜色（SHELL / PANEL / CARD_BODY），不是白色。客户区仍是 `760×376`、`1504×276`、`360×320`，详情客户区为 `600×400`；截图的 HWND 范围包含透明隐形边框为 `968×479`、`1898×354`、`468×409`，标题、按钮与卡片布局都完整落在新的圆角内。

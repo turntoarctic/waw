@@ -1,13 +1,15 @@
 //! 卡片详情独立窗口：显示完整文本 / 图片及元信息。
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::animation::cubic_bezier;
 use gpui_kit::{
-    AnyElement, BoxShadow, Context, FocusHandle, FontWeight, ImageSource, InteractiveElement as _,
-    IntoElement, ObjectFit, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, WindowControlArea, div,
-    img, px, rgba,
+    Animation, AnimationExt as _, AnyElement, BoxShadow, Context, FocusHandle, FontWeight,
+    ImageSource, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window,
+    WindowControlArea, div, img, px, rgba,
 };
 
 use crate::overlay::Overlay;
@@ -224,6 +226,17 @@ impl Render for DetailWindow {
                     .text_size(px(9.5))
                     .text_color(rgba(TEXT_MUTED))
                     .child("拖动标题栏移动 · 按 Esc 或点击右上角关闭"),
+            )
+            .with_animation(
+                "clipboard-detail-window-in",
+                Animation::new(Duration::from_millis(220))
+                    .with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+                |element, delta| {
+                    element
+                        .opacity(delta)
+                        .relative()
+                        .top(px(12. * (1. - delta)))
+                },
             )
     }
 }

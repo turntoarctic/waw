@@ -1,9 +1,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::{
-    BoxShadow, Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-    Window, div, px, rgba,
+    BoxShadow, Context, Focusable as _, FontWeight, InteractiveElement as _, MouseButton,
+    MouseDownEvent, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div,
+    px, rgba,
 };
 
 use super::super::PasteRoot;
@@ -76,7 +76,7 @@ pub fn render(
     window: &mut Window,
     cx: &mut Context<PasteRoot>,
     props: HeaderProps<'_>,
-) -> impl IntoElement + use<> {
+) -> gpui_kit::Div {
     let filter = props.filter;
     let query = props.query;
     let categories = props.categories;

@@ -1,9 +1,11 @@
+use std::time::Duration;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::{FluentBuilder as _, StyledImage as _};
 use gpui_kit::{
-    AppContext as _, BoxShadow, ClickEvent, Context, Div, FontWeight, ImageSource,
-    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, img, px, rgba,
+    Animation, AnimationExt as _, AppContext as _, BoxShadow, ClickEvent, Context, Div, FontWeight,
+    ImageSource, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img, px, rgba,
 };
 
 use super::super::PasteRoot;
@@ -411,4 +413,23 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 grab_y: position.y.as_f32(),
             })
         })
+        .with_animation(
+            SharedString::from(format!(
+                "clip-card-selection-{id}-{}-{}",
+                model.variant, model.selected
+            )),
+            Animation::new(Duration::from_millis(190)),
+            {
+                let selected = model.selected;
+                move |element, delta| {
+                    if selected {
+                        // 选中项轻轻抬起再落回，给方向键/点击选择一个短促的确认感。
+                        let lift = (std::f32::consts::PI * delta).sin();
+                        element.relative().top(px(-3.5 * lift))
+                    } else {
+                        element
+                    }
+                }
+            },
+        )
 }

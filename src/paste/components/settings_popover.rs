@@ -1,16 +1,20 @@
 //! 设置 popover：独立的透明顶层窗口，锚定在剪贴板窗口右上角省略号附近。
 //! 因为是独立窗口，它不会被剪贴板窗口边界裁切，可以翻到按钮上方显示。
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::animation::cubic_bezier;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, BoxShadow, ClickEvent, Context, Div, ElementId, Entity, FocusHandle,
-    FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div, px, rgba,
+    Animation, AnimationExt as _, AppContext as _, BoxShadow, ClickEvent, Context, Div, ElementId,
+    Entity, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div, px, rgba,
 };
 
 use super::super::ColorPickerState;
@@ -530,6 +534,20 @@ impl Render for SettingsPopover {
             .child(icon(IconName::Folder, 14.))
             .child("还没有自定义分类，使用顶部 + 新建");
 
+        let mut rows_key = DefaultHasher::new();
+        self.rename_target.hash(&mut rows_key);
+        for category in &categories {
+            category.id.hash(&mut rows_key);
+            category.name.hash(&mut rows_key);
+            category.color.hash(&mut rows_key);
+        }
+        let category_list = if categories.is_empty() { empty } else { rows }.with_animation(
+            SharedString::from(format!("settings-category-rows-{:x}", rows_key.finish())),
+            Animation::new(Duration::from_millis(160))
+                .with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+            |element, delta| element.opacity(delta).relative().top(px(4. * (1. - delta))),
+        );
+
         let popup = div()
             .size_full()
             // 窗口外轮廓统一 16px 圆角。
@@ -692,7 +710,7 @@ impl Render for SettingsPopover {
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .px(px(12.))
-                    .child(if categories.is_empty() { empty } else { rows }),
+                    .child(category_list),
             )
             .child(
                 div()
@@ -723,19 +741,42 @@ impl Render for SettingsPopover {
                 .map(|category| category.color)
                 .unwrap_or(0);
             let viewport = window.viewport_size();
-            shell = shell.child(color_picker::render(
-                selected,
-                picker,
-                "settings-color-option",
-                (viewport.width.as_f32(), viewport.height.as_f32()),
-                cx,
-                move |this, color, _window, cx| this.set_color(picker_category_id, color, cx),
-                |this, _window, cx| {
-                    this.color_picker = None;
-                    cx.notify();
-                },
-            ));
+            shell = shell.child(
+                color_picker::render(
+                    selected,
+                    picker,
+                    "settings-color-option",
+                    (viewport.width.as_f32(), viewport.height.as_f32()),
+                    cx,
+                    move |this, color, _window, cx| this.set_color(picker_category_id, color, cx),
+                    |this, _window, cx| {
+                        this.color_picker = None;
+                        cx.notify();
+                    },
+                )
+                .with_animation(
+                    SharedString::from(format!(
+                        "settings-color-picker-{}-{}-{}",
+                        picker.category_id,
+                        picker.x.to_bits(),
+                        picker.y.to_bits()
+                    )),
+                    Animation::new(Duration::from_millis(140))
+                        .with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+                    |element, delta| element.opacity(delta),
+                ),
+            );
         }
-        shell
+        shell.with_animation(
+            "settings-popover-in",
+            Animation::new(Duration::from_millis(210))
+                .with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+            |element, delta| {
+                element
+                    .opacity(delta)
+                    .relative()
+                    .top(px(10. * (1. - delta)))
+            },
+        )
     }
 }
