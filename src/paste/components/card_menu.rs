@@ -38,6 +38,30 @@ fn menu_row(
     row.child(div().flex_1().min_w(px(0.)).truncate().child(label.into()))
 }
 
+fn danger_menu_row(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    icon_name: Option<IconName>,
+) -> Stateful<Div> {
+    let mut row = div()
+        .id(id)
+        .h(px(32.))
+        .px(px(9.))
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .cursor_pointer()
+        .text_size(px(11.5))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgba(DANGER))
+        .hover(|style| style.bg(rgba(DANGER_BG)));
+    if let Some(icon_name) = icon_name {
+        row = row.child(icon(icon_name, 14.).text_color(rgba(DANGER)));
+    }
+    row.child(div().flex_1().min_w(px(0.)).truncate().child(label.into()))
+}
+
 pub fn render(
     root: &PasteRoot,
     viewport_width: f32,
@@ -64,7 +88,7 @@ pub fn render(
     let estimated_height = if menu.show_move {
         34. + (categories.len() as f32 + 1.) * 32. + 14.
     } else {
-        34. + 64. + 12.
+        34. + 102. + 12.
     };
     let height = estimated_height.min(max_height);
     let x = menu.x.min((viewport_width - width - 8.).max(8.)).max(8.);
@@ -194,6 +218,14 @@ pub fn render(
                 menu_row("card-menu-move", "移动", Some(IconName::MoveRight), false).on_click(
                     cx.listener(|this, _ev, _window, cx| {
                         actions::show_card_menu_move(this, cx);
+                    }),
+                ),
+            )
+            .child(
+                danger_menu_row("card-menu-delete", "删除", Some(IconName::Trash)).on_click(
+                    cx.listener(move |this, _ev, _window, cx| {
+                        this.card_menu = None;
+                        actions::delete_item(this, menu.item_id, cx);
                     }),
                 ),
             );
