@@ -20,7 +20,7 @@ use crate::ui::theme::gradient;
 use crate::ui::widgets::icon;
 use crate::weather::{self, WeatherDay, WeatherReport};
 
-const SHELL: u32 = 0xFFFFFF26;
+const SHELL: u32 = 0x15161AB8;
 const INK: u32 = 0x29251FFF;
 const INK_SOFT: u32 = 0x686055FF;
 
@@ -305,7 +305,7 @@ fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Stateful<D
             .child(
                 div()
                     .text_size(px(9.5))
-                    .text_color(rgba(INK_SOFT))
+                    .text_color(rgba(0xFFFFFFB8))
                     .truncate()
                     .child(format!("点击刷新重试 · {error}")),
             ),

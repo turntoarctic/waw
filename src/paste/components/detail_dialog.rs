@@ -103,7 +103,7 @@ impl Render for DetailWindow {
                     .justify_center()
                     .rounded(px(12.))
                     .overflow_hidden()
-                    .bg(rgba(0xE8E0D3FF))
+                    .bg(rgba(0xFFFFFF12))
                     .child(
                         img(ImageSource::Render(thumb.image.clone()))
                             .max_w(px((viewport_width - 28.).max(120.)))

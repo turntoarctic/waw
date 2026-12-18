@@ -57,12 +57,12 @@ fn small_button(
         button = button
             .text_color(rgba(DANGER))
             .bg(rgba(DANGER_BG))
-            .hover(|style| style.bg(rgba(0xF4DCD5FF)));
+            .hover(|style| style.bg(rgba(0xFF8C8C3D)));
     } else {
         button = button
             .text_color(rgba(TEXT_SECONDARY))
             .bg(rgba(SURFACE_3))
-            .hover(|style| style.bg(rgba(0xEFE4D2FF)).text_color(rgba(TEXT_PRIMARY)));
+            .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)));
     }
     button.child(icon(icon_name, 12.)).child(label)
 }
@@ -77,7 +77,7 @@ fn toggle(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
         .flex_shrink_0()
         .rounded_full()
         .cursor_pointer()
-        .bg(rgba(if on { ACCENT } else { 0xC7BDADFF }))
+        .bg(rgba(if on { ACCENT } else { 0xFFFFFF33 }))
         .child(
             div()
                 .absolute()

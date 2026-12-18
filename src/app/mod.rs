@@ -168,7 +168,7 @@ pub fn run() {
                 ),
                 gpui_kit::KeyBinding::new("ctrl-right", NextCategory, Some("PastePanel > Input")),
             ]);
-            Theme::change(ThemeMode::Light, None, cx);
+            Theme::change(ThemeMode::Dark, None, cx);
             ui::theme::install_shared_input_accents(cx);
 
             // ===== 工具箱主窗口 =====

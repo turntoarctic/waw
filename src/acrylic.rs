@@ -17,16 +17,15 @@ pub fn apply(window: &gpui_kit::Window) {
         return;
     };
     let hwnd = HWND(win32.hwnd.get() as *mut core::ffi::c_void);
-    // 项目是浅色界面：即使系统处于深色模式，也让 Acrylic 使用浅色外观，
-    // 避免半透明的暖色表面叠加到深色背景上变脏。
-    let light_mode = BOOL(0);
+    // 面板使用深色透明玻璃，固定深色 Acrylic 材质，和浅色文字/彩色卡片一致。
+    let dark_mode = BOOL(1);
     let backdrop = DWMSBT_TRANSIENTWINDOW;
     unsafe {
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_USE_IMMERSIVE_DARK_MODE,
-            &light_mode as *const _ as *const core::ffi::c_void,
-            std::mem::size_of_val(&light_mode) as u32,
+            &dark_mode as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&dark_mode) as u32,
         );
         let _ = DwmSetWindowAttribute(
             hwnd,

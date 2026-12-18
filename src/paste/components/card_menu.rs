@@ -216,7 +216,7 @@ pub fn render(
                 row = row.bg(rgba(ACCENT_SOFT)).child(
                     div()
                         .text_size(px(9.))
-                        .text_color(rgba(ACCENT_LIGHT))
+                        .text_color(rgba(ACCENT_TEXT))
                         .child("当前"),
                 );
             }
