@@ -22,6 +22,25 @@ pub struct HeaderProps<'a> {
     pub active_category: Option<i64>,
 }
 
+/// 拖拽悬停在可投放的分类标签上时，把它高亮成醒目的投放目标。
+/// 非当前标签用浅蓝底 + 蓝色描边保证深色文字可读；当前标签保持蓝底白字，
+/// 再加白边和蓝色光晕。两种状态都和静止时明显不同。
+fn drag_over_tab_style(
+    style: gpui_kit::StyleRefinement,
+    active: bool,
+) -> gpui_kit::StyleRefinement {
+    let style = style.border_2().shadow(vec![
+        BoxShadow::new(px(0.), px(0.), ink(ACCENT_GLOW))
+            .blur_radius(px(16.))
+            .spread_radius(px(2.)),
+    ]);
+    if active {
+        style.bg(rgba(ACCENT)).border_color(rgba(0xFFFFFFFF))
+    } else {
+        style.bg(rgba(ACCENT_SOFT)).border_color(rgba(ACCENT))
+    }
+}
+
 fn tab_label(tab: Filter) -> &'static str {
     match tab {
         Filter::All => "剪贴板",
@@ -135,6 +154,9 @@ pub fn render(
                     .on_drop(cx.listener(|this, drag: &CardDrag, _, cx| {
                         actions::move_item_to_category(this, drag.item_id, None, cx);
                     }))
+                    .drag_over::<CardDrag>(|style, _drag, _window, _cx| {
+                        drag_over_tab_style(style, true)
+                    })
             } else {
                 div()
                     .id(id)
@@ -158,6 +180,9 @@ pub fn render(
                     .on_drop(cx.listener(|this, drag: &CardDrag, _, cx| {
                         actions::move_item_to_category(this, drag.item_id, None, cx);
                     }))
+                    .drag_over::<CardDrag>(|style, _drag, _window, _cx| {
+                        drag_over_tab_style(style, false)
+                    })
             }
         };
 
@@ -223,6 +248,9 @@ pub fn render(
                     .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
                         actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
                     }))
+                    .drag_over::<CardDrag>(|style, _drag, _window, _cx| {
+                        drag_over_tab_style(style, false)
+                    })
             } else if active {
                 div()
                     .id(id)
@@ -247,6 +275,9 @@ pub fn render(
                     .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
                         actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
                     }))
+                    .drag_over::<CardDrag>(|style, _drag, _window, _cx| {
+                        drag_over_tab_style(style, true)
+                    })
             } else {
                 div()
                     .id(id)
@@ -270,6 +301,9 @@ pub fn render(
                     .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
                         actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
                     }))
+                    .drag_over::<CardDrag>(|style, _drag, _window, _cx| {
+                        drag_over_tab_style(style, false)
+                    })
             };
             tabs = tabs.child(button);
         }
@@ -422,6 +456,12 @@ pub fn render(
             .on_click(cx.listener(move |this, _, _, cx| {
                 actions::select_filter(this, tab, cx);
             }))
+            .on_drop(cx.listener(|this, drag: &CardDrag, _, cx| {
+                actions::move_item_to_category(this, drag.item_id, None, cx);
+            }))
+            .drag_over::<CardDrag>(move |style, _drag, _window, _cx| {
+                drag_over_tab_style(style, active)
+            })
     };
     for category in categories {
         let category_id = category.id;
@@ -450,7 +490,13 @@ pub fn render(
             .child(dot)
             .on_click(cx.listener(move |this, _, _, cx| {
                 actions::select_category(this, category_id, cx);
-            }));
+            }))
+            .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
+                actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
+            }))
+            .drag_over::<CardDrag>(move |style, _drag, _window, _cx| {
+                drag_over_tab_style(style, active)
+            });
         dots = dots.child(button);
     }
     let add_button = div()

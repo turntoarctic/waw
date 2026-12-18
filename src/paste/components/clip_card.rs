@@ -36,11 +36,18 @@ pub struct CardDrag {
 
 struct CardDragPreview {
     model: CardModel,
+    grab_x: f32,
+    grab_y: f32,
 }
 
 impl Render for CardDragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        card_visual(&self.model)
+        // 让整卡预览落在指针下方 12px：拖动到顶部分类标签时，
+        // 标签本身仍露在卡片上方，能看到拖拽悬停高亮。
+        div()
+            .pl(px(self.grab_x))
+            .pt(px(self.grab_y + 12.))
+            .child(card_visual(&self.model))
     }
 }
 
@@ -392,8 +399,12 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         .on_aux_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
             actions::open_card_menu(this, id, event.position(), cx);
         }))
-        .on_drag(drag, |drag: &CardDrag, _, _, cx| {
+        .on_drag(drag, |drag: &CardDrag, position, _, cx| {
             let model = drag.model.clone();
-            cx.new(|_| CardDragPreview { model })
+            cx.new(|_| CardDragPreview {
+                model,
+                grab_x: position.x.as_f32(),
+                grab_y: position.y.as_f32(),
+            })
         })
 }
