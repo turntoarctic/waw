@@ -78,7 +78,7 @@ impl Toolbox {
 fn window_control_button(id: &'static str, icon_name: IconName, danger: bool) -> Stateful<Div> {
     let button = div()
         .id(id)
-        .size(px(30.))
+        .size(px(24.))
         .flex_shrink_0()
         .rounded(px(9.))
         .flex()
@@ -91,7 +91,7 @@ fn window_control_button(id: &'static str, icon_name: IconName, danger: bool) ->
     } else {
         button.hover(|style| style.bg(rgba(0xE7E1D6FF)).text_color(rgba(INK)))
     };
-    button.child(icon(icon_name, 15.))
+    button.child(icon(icon_name, 13.))
 }
 
 fn monitor_toggle(monitoring: bool) -> Stateful<Div> {
@@ -243,7 +243,7 @@ fn dev_widget(spec: DevWidgetSpec, cx: &mut Context<Toolbox>) -> Div {
         .bg(gradient(145., from, to))
         .border_1()
         .border_color(rgba(0xFFFFFF99))
-        .p(px(12.))
+        .p(px(10.))
         .flex()
         .flex_col()
         .justify_between()
@@ -339,13 +339,13 @@ impl Render for Toolbox {
         }
 
         let header = div()
-            .h(px(44.))
+            .h(px(24.))
             .w_full()
             .flex_shrink_0()
             .flex()
             .items_center()
             .justify_between()
-            .px(px(12.))
+            .px(px(10.))
             .child(drag_area)
             .child(
                 div()
@@ -440,7 +440,7 @@ impl Render for Toolbox {
                     .flex()
                     .flex_col()
                     .justify_between()
-                    .p(px(12.))
+                    .p(px(10.))
                     .child(
                         div()
                             .flex()
@@ -592,9 +592,9 @@ impl Render for Toolbox {
             cx,
         );
 
-        let board_inner_height = (window.viewport_size().height.as_f32() - 44. - 12.).max(0.);
-        // 所有卡片使用同一高度；右列整体下移 24px 形成交错，左列底部留出同宽的空隙。
-        let card_height = ((board_inner_height - 24. - 10.) / 2.).max(130.);
+        let board_inner_height = (window.viewport_size().height.as_f32() - 24. - 10.).max(0.);
+        // 四张卡片同一高度：2 行 × 相同行高，彻底对齐，不再做列偏移。
+        let card_height = ((board_inner_height - 10.) / 2.).clamp(130., 170.);
 
         let left_column = div()
             .flex_1()
@@ -612,19 +612,18 @@ impl Render for Toolbox {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .pt(px(24.))
             .child(screenshot.h(px(card_height)))
             .child(ocr.h(px(card_height)));
 
         let board = div()
             .w_full()
-            .max_w(px(1040.))
+            .max_w(px(720.))
             .flex_1()
             .min_h(px(0.))
             .flex()
             .gap(px(10.))
-            .px(px(12.))
-            .pb(px(12.))
+            .px(px(10.))
+            .pb(px(10.))
             .child(left_column)
             .child(right_column);
 
