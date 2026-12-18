@@ -1,29 +1,29 @@
-//! 剪贴板面板的冷调深色主题令牌（蓝灰石板色，非纯黑）。
+//! 剪贴板面板的暖灰深色主题令牌（暖炭灰，非纯黑；蓝色强调保留）。
 
 use gpui_kit::component::Theme;
 use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 
 use crate::paste::ClipKind;
 
-/// 偏白的冷调蓝灰面板：比深海蓝灰再亮一档，仍保持冷色且不过曝。
-pub const PANEL: u32 = 0x263650B8;
-/// 设置 / 详情独立窗口的同款稍浅冷调表面。
-pub const WINDOW_SURFACE: u32 = 0x293B56CC;
-pub const PANEL_BORDER: u32 = 0xD6E8FF40;
-pub const SURFACE_3: u32 = 0xD6E8FF1F;
-pub const SEARCH_BG: u32 = 0xD6E8FF14;
-pub const ACTIVE_PILL_BG: u32 = 0xD6E8FF29;
-pub const CARD_BODY: u32 = 0x2C3F58E6;
+/// 暖炭灰面板：比之前的冷色多一点棕调，但仍然偏白、不会变成纯黑。
+pub const PANEL: u32 = 0x322E2AB8;
+/// 设置 / 详情独立窗口的同款暖灰表面。
+pub const WINDOW_SURFACE: u32 = 0x37312CCC;
+pub const PANEL_BORDER: u32 = 0xFFE5CC40;
+pub const SURFACE_3: u32 = 0xFFE5CC1F;
+pub const SEARCH_BG: u32 = 0xFFE5CC14;
+pub const ACTIVE_PILL_BG: u32 = 0xFFE5CC29;
+pub const CARD_BODY: u32 = 0x3A332EE6;
 
-pub const TEXT_PRIMARY: u32 = 0xF1F6FFFF;
-pub const TEXT_SECONDARY: u32 = 0xC9D6E8FF;
-pub const TEXT_MUTED: u32 = 0x9CACC2FF;
-pub const TEXT_FAINT: u32 = 0x74859CFF;
+pub const TEXT_PRIMARY: u32 = 0xFFF7EFFF;
+pub const TEXT_SECONDARY: u32 = 0xE0D0C0FF;
+pub const TEXT_MUTED: u32 = 0xB7A694FF;
+pub const TEXT_FAINT: u32 = 0x8B7B6DFF;
 
-pub const BORDER: u32 = 0xD6E8FF29;
-pub const BORDER_STRONG: u32 = 0xD6E8FF3D;
-pub const BORDER_SOFT: u32 = 0xD6E8FF1A;
-pub const HOVER: u32 = 0xD6E8FF15;
+pub const BORDER: u32 = 0xFFE5CC29;
+pub const BORDER_STRONG: u32 = 0xFFE5CC3D;
+pub const BORDER_SOFT: u32 = 0xFFE5CC1A;
+pub const HOVER: u32 = 0xFFE5CC15;
 
 pub const ACCENT: u32 = 0x2B9CFFFF;
 pub const ACCENT_LIGHT: u32 = 0x1987E8FF;
@@ -44,7 +44,7 @@ pub const DOT_TEXT: u32 = 0x45C95AFF;
 pub const DOT_LINK: u32 = 0xF23B55FF;
 pub const DOT_IMAGE: u32 = 0xF39A32FF;
 pub const DOT_PINNED: u32 = 0x1B97F3FF;
-pub const DOT_ALL: u32 = 0xD1DDEBFF;
+pub const DOT_ALL: u32 = 0xE0D1C1FF;
 
 /// 自定义分类圆点可选颜色；数据库里只存 palette index。
 pub const CATEGORY_COLORS: [u32; 12] = [
