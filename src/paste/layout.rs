@@ -9,15 +9,15 @@ pub const PANEL_BOTTOM_MARGIN: f32 = 10.;
 pub const PANEL_RADIUS: f32 = 16.;
 
 pub const CONTENT_PADDING_X: f32 = 20.;
-pub const CONTENT_TOP_PADDING: f32 = 14.;
-pub const CONTENT_BOTTOM_PADDING: f32 = 32.;
+pub const CONTENT_TOP_PADDING: f32 = 18.;
+pub const CONTENT_BOTTOM_PADDING: f32 = 42.;
 
-pub const HEADER_HEIGHT: f32 = 50.;
+pub const HEADER_HEIGHT: f32 = 36.;
 pub const CARD_WIDTH: f32 = 200.;
 pub const CARD_HEIGHT: f32 = 180.;
 pub const CARD_RADIUS: f32 = 18.;
 pub const CARD_GAP: f32 = 10.;
-/// 顶部栏收紧后，把空间留给卡片区更舒展的上下内边距，窗口总高度保持 276px。
+/// 顶部栏再收紧后，把空间留给卡片区更舒展的上下内边距（底部同时给 toast 留位置），窗口总高度保持 276px。
 pub const PANEL_HEIGHT: f32 =
     HEADER_HEIGHT + CONTENT_TOP_PADDING + CARD_HEIGHT + CONTENT_BOTTOM_PADDING;
 
