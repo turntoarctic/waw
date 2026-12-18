@@ -47,13 +47,13 @@ fn open_toolbox_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
-                size(px(860.), px(510.)),
+                size(px(760.), px(480.)),
                 cx,
             ))),
             titlebar: None, // 自定义头部负责拖拽与最小化/最大化/关闭按钮
             is_resizable: true,
             is_minimizable: true,
-            window_min_size: Some(size(px(720.), px(480.))),
+            window_min_size: Some(size(px(660.), px(430.))),
             ..Default::default()
         },
         cx,
