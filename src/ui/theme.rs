@@ -1,36 +1,36 @@
-//! 剪贴板面板的无色深色亚克力主题令牌（参考 Paste 的暗色透明玻璃面板）。
+//! 剪贴板面板的冷调深色主题令牌（蓝灰石板色，非纯黑）。
 
 use gpui_kit::component::Theme;
 use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 
 use crate::paste::ClipKind;
 
-/// 深色透明玻璃面板：接近无色相，桌面背景透过 DWM acrylic 模糊与暗色材质透出。
-pub const PANEL: u32 = 0x15161AB8;
-/// 设置 / 详情独立窗口的同款深色亚克力表面。
-pub const WINDOW_SURFACE: u32 = 0x181920CC;
-pub const PANEL_BORDER: u32 = 0xFFFFFF2E;
-pub const SURFACE_3: u32 = 0xFFFFFF1F;
-pub const SEARCH_BG: u32 = 0xFFFFFF14;
-pub const ACTIVE_PILL_BG: u32 = 0xFFFFFF29;
-pub const CARD_BODY: u32 = 0x1B1C20E6;
+/// 冷调深海蓝灰面板：用低饱和蓝灰取代纯黑，保留层次而不过度鲜艳。
+pub const PANEL: u32 = 0x18243AB8;
+/// 设置 / 详情独立窗口的同款冷调深色表面。
+pub const WINDOW_SURFACE: u32 = 0x1A2942CC;
+pub const PANEL_BORDER: u32 = 0xD6E8FF40;
+pub const SURFACE_3: u32 = 0xD6E8FF1F;
+pub const SEARCH_BG: u32 = 0xD6E8FF14;
+pub const ACTIVE_PILL_BG: u32 = 0xD6E8FF29;
+pub const CARD_BODY: u32 = 0x1C2A3FE6;
 
-pub const TEXT_PRIMARY: u32 = 0xF5F1EAFF;
-pub const TEXT_SECONDARY: u32 = 0xCFC8BEFF;
-pub const TEXT_MUTED: u32 = 0xA39B91FF;
-pub const TEXT_FAINT: u32 = 0x7D7870FF;
+pub const TEXT_PRIMARY: u32 = 0xF1F6FFFF;
+pub const TEXT_SECONDARY: u32 = 0xC9D6E8FF;
+pub const TEXT_MUTED: u32 = 0x9CACC2FF;
+pub const TEXT_FAINT: u32 = 0x74859CFF;
 
-pub const BORDER: u32 = 0xFFFFFF29;
-pub const BORDER_STRONG: u32 = 0xFFFFFF3D;
-pub const BORDER_SOFT: u32 = 0xFFFFFF1A;
-pub const HOVER: u32 = 0xFFFFFF12;
+pub const BORDER: u32 = 0xD6E8FF29;
+pub const BORDER_STRONG: u32 = 0xD6E8FF3D;
+pub const BORDER_SOFT: u32 = 0xD6E8FF1A;
+pub const HOVER: u32 = 0xD6E8FF15;
 
-pub const ACCENT: u32 = 0x168CF0FF;
-pub const ACCENT_LIGHT: u32 = 0x0E7AD9FF;
-pub const ACCENT_TEXT: u32 = 0x86CCFFFF;
-pub const ACCENT_SOFT: u32 = 0x168CF03D;
-pub const ACCENT_GLOW: u32 = 0x168CF066;
-pub const SELECTION: u32 = 0x168CF066;
+pub const ACCENT: u32 = 0x2B9CFFFF;
+pub const ACCENT_LIGHT: u32 = 0x1987E8FF;
+pub const ACCENT_TEXT: u32 = 0x8FD2FFFF;
+pub const ACCENT_SOFT: u32 = 0x2B9CFF40;
+pub const ACCENT_GLOW: u32 = 0x2B9CFF66;
+pub const SELECTION: u32 = 0x2B9CFF66;
 
 pub const DANGER: u32 = 0xFF9292FF;
 pub const DANGER_BG: u32 = 0xFF8C8C24;
@@ -44,7 +44,7 @@ pub const DOT_TEXT: u32 = 0x45C95AFF;
 pub const DOT_LINK: u32 = 0xF23B55FF;
 pub const DOT_IMAGE: u32 = 0xF39A32FF;
 pub const DOT_PINNED: u32 = 0x1B97F3FF;
-pub const DOT_ALL: u32 = 0xCFC6B7FF;
+pub const DOT_ALL: u32 = 0xD1DDEBFF;
 
 /// 自定义分类圆点可选颜色；数据库里只存 palette index。
 pub const CATEGORY_COLORS: [u32; 12] = [
