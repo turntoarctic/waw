@@ -60,6 +60,17 @@ impl Toolbox {
         !self.pause.load(Ordering::Relaxed)
     }
 
+    /// 新窗口打开时优先复用 TTL 内的天气缓存；缓存失效才发请求。
+    pub fn ensure_weather(&mut self, cx: &mut Context<Self>) {
+        if let Some(report) = weather::cached_beijing() {
+            self.weather = WeatherState::Ready(report);
+            cx.notify();
+        } else {
+            self.refresh_weather(cx);
+        }
+    }
+
+    /// 点击天气卡时强制请求最新天气并更新缓存。
     pub fn refresh_weather(&mut self, cx: &mut Context<Self>) {
         self.weather = WeatherState::Loading;
         cx.notify();

@@ -1,6 +1,7 @@
 //! Open-Meteo 天气数据：北京的两天预报（不依赖 API key）。
 
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -17,6 +18,35 @@ pub struct WeatherDay {
 pub struct WeatherReport {
     pub city: &'static str,
     pub days: Vec<WeatherDay>,
+}
+
+/// 应用常驻托盘期间的天气缓存。再次打开工具箱窗口时直接复用，不重新请求。
+const CACHE_TTL: Duration = Duration::from_secs(30 * 60);
+
+struct CachedWeather {
+    report: WeatherReport,
+    fetched_at: Instant,
+}
+
+impl CachedWeather {
+    fn is_fresh(&self) -> bool {
+        self.fetched_at.elapsed() < CACHE_TTL
+    }
+}
+
+static WEATHER_CACHE: OnceLock<Mutex<Option<CachedWeather>>> = OnceLock::new();
+
+fn cache() -> &'static Mutex<Option<CachedWeather>> {
+    WEATHER_CACHE.get_or_init(|| Mutex::new(None))
+}
+
+/// 返回 TTL 内的缓存天气；过期或从未请求过时返回 `None`。
+pub fn cached_beijing() -> Option<WeatherReport> {
+    let guard = cache().lock().unwrap();
+    guard
+        .as_ref()
+        .filter(|entry| entry.is_fresh())
+        .map(|entry| entry.report.clone())
 }
 
 fn weekday_label(date: &str) -> &'static str {
@@ -42,7 +72,17 @@ fn weekday_label(date: &str) -> &'static str {
     }
 }
 
+/// 强制请求最新天气（点击天气卡片）并在成功后刷新缓存。
 pub fn fetch_beijing() -> Result<WeatherReport, String> {
+    let report = fetch_beijing_remote()?;
+    *cache().lock().unwrap() = Some(CachedWeather {
+        report: report.clone(),
+        fetched_at: Instant::now(),
+    });
+    Ok(report)
+}
+
+fn fetch_beijing_remote() -> Result<WeatherReport, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(6))
         .timeout_read(Duration::from_secs(10))
@@ -117,4 +157,42 @@ pub fn fetch_beijing() -> Result<WeatherReport, String> {
     Ok(WeatherReport {
         city: "北京", days
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_report() -> WeatherReport {
+        WeatherReport {
+            city: "北京",
+            days: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn weather_cache_is_fresh_only_within_ttl() {
+        let fresh = CachedWeather {
+            report: sample_report(),
+            fetched_at: Instant::now(),
+        };
+        assert!(fresh.is_fresh());
+
+        let expired = CachedWeather {
+            report: sample_report(),
+            fetched_at: Instant::now()
+                .checked_sub(CACHE_TTL + Duration::from_secs(1))
+                .unwrap(),
+        };
+        assert!(!expired.is_fresh());
+
+        *cache().lock().unwrap() = Some(CachedWeather {
+            report: sample_report(),
+            fetched_at: Instant::now(),
+        });
+        assert!(cached_beijing().is_some());
+        *cache().lock().unwrap() = Some(expired);
+        assert!(cached_beijing().is_none());
+        *cache().lock().unwrap() = None;
+    }
 }

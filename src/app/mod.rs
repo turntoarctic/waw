@@ -64,7 +64,7 @@ fn open_toolbox_window(
         move |_, cx| {
             let view =
                 cx.new(|_| Toolbox::new(store_for_window, pause_for_window, overlay_for_window));
-            view.update(cx, |this, cx| this.refresh_weather(cx));
+            view.update(cx, |this, cx| this.ensure_weather(cx));
             view
         },
     );
