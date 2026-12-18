@@ -533,7 +533,8 @@ pub fn delete_item(root: &mut PasteRoot, id: i64, cx: &mut Context<PasteRoot>) {
     cx.notify();
 }
 
-/// 回车行为：只把选中项写回剪贴板，面板保持打开并显示「复制成功」。
+/// 回车行为：把选中项写回剪贴板；默认显示「复制成功」并保持打开，
+/// 设置里开启 `close_after_enter` 后则在复制成功后直接关闭面板。
 pub fn copy_selected(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
     let item = {
         let shared = root.overlay.lock().unwrap();
@@ -545,7 +546,14 @@ pub fn copy_selected(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
     };
 
     match write_item_to_clipboard(&item) {
-        Ok(()) => root.show_toast(ToastKind::Success, "复制成功", cx),
+        Ok(()) => {
+            let close_after_copy = root.overlay.lock().unwrap().close_after_enter;
+            if close_after_copy {
+                overlay::close(&root.overlay, cx);
+            } else {
+                root.show_toast(ToastKind::Success, "复制成功", cx);
+            }
+        }
         Err(error) => {
             root.show_toast(ToastKind::Error, format!("写入剪贴板失败：{error}"), cx);
         }

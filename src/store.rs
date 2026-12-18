@@ -65,6 +65,10 @@ impl Store {
                  category_id INTEGER NOT NULL,
                  item_id INTEGER NOT NULL,
                  PRIMARY KEY (category_id, item_id)
+             );
+             CREATE TABLE IF NOT EXISTS settings (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
              );",
         )?;
         let has_pinned = {
@@ -105,7 +109,7 @@ impl Store {
             // 旧版本按 id 轮换四种颜色；迁移后保持原有观感。
             conn.execute("UPDATE categories SET color = id % 4", [])?;
         }
-        conn.execute_batch("PRAGMA user_version = 4;")?;
+        conn.execute_batch("PRAGMA user_version = 5;")?;
         Ok(())
     }
 
@@ -237,6 +241,23 @@ impl Store {
             "UPDATE categories SET color = ?1 WHERE id = ?2",
             rusqlite::params![color as i64, id],
         )? > 0)
+    }
+
+    pub fn setting(&self, key: &str) -> rusqlite::Result<Option<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT value FROM settings WHERE key = ?1")?;
+        let mut rows = stmt.query([key])?;
+        rows.next()?.map(|row| row.get(0)).transpose()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![key, value],
+        )?;
+        Ok(())
     }
 
     pub fn rename_category(&self, id: i64, name: &str) -> rusqlite::Result<bool> {
@@ -430,5 +451,10 @@ mod tests {
         assert!(reopened.delete_category(category.id).unwrap());
         assert!(reopened.categories().unwrap().is_empty());
         assert!(reopened.category_items().unwrap().is_empty());
+        reopened.set_setting("enter_closes_window", "1").unwrap();
+        assert_eq!(
+            reopened.setting("enter_closes_window").unwrap().as_deref(),
+            Some("1")
+        );
     }
 }

@@ -287,11 +287,12 @@ impl SettingsPopover {
 
 impl Render for SettingsPopover {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (categories, auto_close, pause) = {
+        let (categories, auto_close, close_after_enter, pause) = {
             let shared = self.overlay.lock().unwrap();
             (
                 shared.paste.categories.clone(),
                 shared.auto_close,
+                shared.close_after_enter,
                 shared.pause.clone(),
             )
         };
@@ -312,6 +313,20 @@ impl Render for SettingsPopover {
                 cx.notify();
             }),
         );
+        let close_after_enter_toggle = toggle("settings-enter-close-toggle", close_after_enter)
+            .on_click(cx.listener(|this, _ev, _window, cx| {
+                let (value, store) = {
+                    let mut shared = this.overlay.lock().unwrap();
+                    let value = !shared.close_after_enter;
+                    shared.close_after_enter = value;
+                    (value, shared.store.clone())
+                };
+                let _ = store
+                    .lock()
+                    .unwrap()
+                    .set_setting("enter_closes_window", if value { "1" } else { "0" });
+                cx.notify();
+            }));
 
         let mut rows = div().flex().flex_col().gap(px(5.));
         for category in &categories {
@@ -546,6 +561,11 @@ impl Render for SettingsPopover {
                         "失焦自动隐藏",
                         "点击窗口外部时收起剪贴板",
                         auto_close_toggle,
+                    ))
+                    .child(setting_row(
+                        "回车复制后关闭窗口",
+                        "选中条目按回车复制成功后直接收起面板",
+                        close_after_enter_toggle,
                     ))
                     .child(div().w_full().h(px(1.)).bg(rgba(BORDER_SOFT)))
                     .child(

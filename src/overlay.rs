@@ -39,6 +39,8 @@ pub struct Overlay {
     pub settings_active: bool,
     /// 剪贴板窗口失去焦点时是否自动隐藏（可在设置 popover 中切换）。
     pub auto_close: bool,
+    /// 回车复制成功后是否立刻收起剪贴板窗口（持久化在 settings 表）。
+    pub close_after_enter: bool,
     /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按热键开出孤儿窗口。
     pub opening: bool,
     pub saved_focus: Option<platform::SavedFocus>,
@@ -54,6 +56,14 @@ pub fn overlay_state(
     store: Arc<Mutex<Store>>,
     pause: Arc<std::sync::atomic::AtomicBool>,
 ) -> Arc<Mutex<Overlay>> {
+    let close_after_enter = store
+        .lock()
+        .unwrap()
+        .setting("enter_closes_window")
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("1");
     Arc::new(Mutex::new(Overlay {
         window: None,
         settings_window: None,
@@ -61,6 +71,7 @@ pub fn overlay_state(
         settings_opening: false,
         settings_active: false,
         auto_close: true,
+        close_after_enter,
         opening: false,
         saved_focus: None,
         store,
@@ -340,5 +351,20 @@ mod tests {
         let t = overlay_bounds(tiny);
         assert_eq!(t.size.width, px(300.));
         assert_eq!(t.origin.y, px(0.));
+    }
+
+    #[test]
+    fn overlay_loads_enter_closes_window_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(Mutex::new(
+            Store::open(&dir.path().join("settings.db")).unwrap(),
+        ));
+        store
+            .lock()
+            .unwrap()
+            .set_setting("enter_closes_window", "1")
+            .unwrap();
+        let state = overlay_state(store, Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        assert!(state.lock().unwrap().close_after_enter);
     }
 }
