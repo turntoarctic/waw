@@ -162,6 +162,8 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_hidden()
+                .rounded_bl(px(CARD_RADIUS - 2.))
+                .rounded_br(px(CARD_RADIUS - 2.))
                 .bg(rgba(CARD_BODY))
                 .flex()
                 .items_center()
@@ -170,7 +172,9 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 body = body.child(
                     img(ImageSource::Render(thumb.image.clone()))
                         .size_full()
-                        .object_fit(ObjectFit::Cover),
+                        .object_fit(ObjectFit::Cover)
+                        .rounded_bl(px(CARD_RADIUS - 2.))
+                        .rounded_br(px(CARD_RADIUS - 2.)),
                 );
             } else {
                 body = body.child(icon(IconName::Image, 42.).text_color(rgba(TEXT_FAINT)));

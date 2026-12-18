@@ -1,6 +1,19 @@
 use crate::store::{ClipItem, NewClip};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 pub const MAX_ITEM_BYTES: usize = 10 * 1024 * 1024;
+
+static CLIPBOARD_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+/// Windows 的剪贴板同一时间只能安全地由一个线程操作：后台轮询的读取
+/// 与面板的回车/双击写回必须串行，否则 arboard 的图片写入会在
+/// `SetClipboardData` 时报 1418「线程没有打开的剪贴板」。
+pub fn lock_clipboard() -> MutexGuard<'static, ()> {
+    CLIPBOARD_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// 一次剪贴板采样（RGBA 图片未编码）
 pub struct Sampled {
@@ -185,6 +198,11 @@ fn sample(cb: &mut arboard::Clipboard) -> Option<Sampled> {
     }
 }
 
+fn sample_locked(cb: &mut arboard::Clipboard) -> Option<Sampled> {
+    let _clipboard_guard = lock_clipboard();
+    sample(cb)
+}
+
 pub fn spawn_poller(
     pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> std::sync::mpsc::Receiver<NewClip> {
@@ -203,9 +221,13 @@ pub fn spawn_poller(
                 continue;
             }
             // 双重采样：两次读到同一内容才认定剪贴板稳定（防 text/html 两轮读取间被并发写入撕裂）
-            let Some(s1) = sample(&mut cb) else { continue };
+            let Some(s1) = sample_locked(&mut cb) else {
+                continue;
+            };
             std::thread::sleep(std::time::Duration::from_millis(80));
-            let Some(s2) = sample(&mut cb) else { continue };
+            let Some(s2) = sample_locked(&mut cb) else {
+                continue;
+            };
             let hash = content_hash(&s2);
             if content_hash(&s1) != hash || Some(hash) == last_hash {
                 continue;

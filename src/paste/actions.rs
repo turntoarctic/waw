@@ -394,6 +394,7 @@ fn write_item_to_clipboard(item: &ClipItem) -> anyhow::Result<()> {
     if let Some(png) = &item.image_png {
         let decoded = image::load_from_memory(png)?;
         let rgba = decoded.to_rgba8();
+        let _clipboard_guard = crate::clipboard::lock_clipboard();
         let mut clipboard = arboard::Clipboard::new()?;
         clipboard.set().image(arboard::ImageData {
             width: rgba.width() as usize,
@@ -407,6 +408,7 @@ fn write_item_to_clipboard(item: &ClipItem) -> anyhow::Result<()> {
         item.text.is_some() || item.html.is_some(),
         "该记录没有可写入的文本内容"
     );
+    let _clipboard_guard = crate::clipboard::lock_clipboard();
     platform::write_clipboard_multi(item.text.as_deref(), item.html.as_deref())
 }
 
