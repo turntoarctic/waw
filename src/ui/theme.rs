@@ -5,15 +5,15 @@ use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 
 use crate::paste::ClipKind;
 
-/// 冷调深海蓝灰面板：用低饱和蓝灰取代纯黑，保留层次而不过度鲜艳。
-pub const PANEL: u32 = 0x18243AB8;
-/// 设置 / 详情独立窗口的同款冷调深色表面。
-pub const WINDOW_SURFACE: u32 = 0x1A2942CC;
+/// 偏白的冷调蓝灰面板：比深海蓝灰再亮一档，仍保持冷色且不过曝。
+pub const PANEL: u32 = 0x263650B8;
+/// 设置 / 详情独立窗口的同款稍浅冷调表面。
+pub const WINDOW_SURFACE: u32 = 0x293B56CC;
 pub const PANEL_BORDER: u32 = 0xD6E8FF40;
 pub const SURFACE_3: u32 = 0xD6E8FF1F;
 pub const SEARCH_BG: u32 = 0xD6E8FF14;
 pub const ACTIVE_PILL_BG: u32 = 0xD6E8FF29;
-pub const CARD_BODY: u32 = 0x1C2A3FE6;
+pub const CARD_BODY: u32 = 0x2C3F58E6;
 
 pub const TEXT_PRIMARY: u32 = 0xF1F6FFFF;
 pub const TEXT_SECONDARY: u32 = 0xC9D6E8FF;
