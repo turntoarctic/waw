@@ -1,50 +1,51 @@
-//! 剪贴板面板的暖灰深色主题令牌（暖炭灰，非纯黑；蓝色强调保留）。
+//! 剪贴板面板的浅灰主题令牌（面板浅灰，设置/菜单/卡片为白色）。
 
 use gpui_kit::component::Theme;
 use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 
 use crate::paste::ClipKind;
 
-/// 暖炭灰面板：比之前的冷色多一点棕调，但仍然偏白、不会变成纯黑。
-pub const PANEL: u32 = 0x322E2AB8;
-/// 设置 / 详情独立窗口的同款暖灰表面。
-pub const WINDOW_SURFACE: u32 = 0x37312CCC;
-pub const PANEL_BORDER: u32 = 0xFFE5CC40;
-pub const SURFACE_3: u32 = 0xFFE5CC1F;
-pub const SEARCH_BG: u32 = 0xFFE5CC14;
-pub const ACTIVE_PILL_BG: u32 = 0xFFE5CC29;
-pub const CARD_BODY: u32 = 0x3A332EE6;
+/// 主面板与工具箱外壳的浅灰背景。
+pub const PANEL: u32 = 0xF1F2F3FF;
+/// 设置 popover 和独立详情窗口的白色表面。
+pub const WINDOW_SURFACE: u32 = 0xFFFFFFFF;
+pub const PANEL_BORDER: u32 = 0xFFFFFFCC;
+pub const SURFACE_3: u32 = 0xE6E9EDFF;
+pub const SEARCH_BG: u32 = 0xFFFFFFFF;
+pub const ACTIVE_PILL_BG: u32 = 0xFFFFFFFF;
+/// 卡片正文、右键菜单和设置行同样使用白色。
+pub const CARD_BODY: u32 = 0xFFFFFFFF;
 
-pub const TEXT_PRIMARY: u32 = 0xFFF7EFFF;
-pub const TEXT_SECONDARY: u32 = 0xE0D0C0FF;
-pub const TEXT_MUTED: u32 = 0xB7A694FF;
-pub const TEXT_FAINT: u32 = 0x8B7B6DFF;
+pub const TEXT_PRIMARY: u32 = 0x1F2328FF;
+pub const TEXT_SECONDARY: u32 = 0x4B5563FF;
+pub const TEXT_MUTED: u32 = 0x6B7280FF;
+pub const TEXT_FAINT: u32 = 0x8B949EFF;
 
-pub const BORDER: u32 = 0xFFE5CC29;
-pub const BORDER_STRONG: u32 = 0xFFE5CC3D;
-pub const BORDER_SOFT: u32 = 0xFFE5CC1A;
-pub const HOVER: u32 = 0xFFE5CC15;
+pub const BORDER: u32 = 0x1F232814;
+pub const BORDER_STRONG: u32 = 0x1F232829;
+pub const BORDER_SOFT: u32 = 0x1F23280D;
+pub const HOVER: u32 = 0x1F23280A;
 
-pub const ACCENT: u32 = 0x2B9CFFFF;
-pub const ACCENT_LIGHT: u32 = 0x1987E8FF;
-pub const ACCENT_TEXT: u32 = 0x8FD2FFFF;
-pub const ACCENT_SOFT: u32 = 0x2B9CFF40;
-pub const ACCENT_GLOW: u32 = 0x2B9CFF66;
-pub const SELECTION: u32 = 0x2B9CFF66;
+pub const ACCENT: u32 = 0x168CF0FF;
+pub const ACCENT_LIGHT: u32 = 0x0E7AD9FF;
+pub const ACCENT_TEXT: u32 = 0x0F78D4FF;
+pub const ACCENT_SOFT: u32 = 0x168CF020;
+pub const ACCENT_GLOW: u32 = 0x168CF040;
+pub const SELECTION: u32 = 0x168CF04D;
 
-pub const DANGER: u32 = 0xFF9292FF;
-pub const DANGER_BG: u32 = 0xFF8C8C24;
-pub const DANGER_BORDER: u32 = 0xFF929266;
-pub const SUCCESS: u32 = 0x7CE3AAFF;
-pub const SUCCESS_BG: u32 = 0x1F7A4D4D;
-pub const SUCCESS_BORDER: u32 = 0x3DA16580;
+pub const DANGER: u32 = 0xC83745FF;
+pub const DANGER_BG: u32 = 0xFBEDEAFF;
+pub const DANGER_BORDER: u32 = 0xD5535D66;
+pub const SUCCESS: u32 = 0x1F7A4DFF;
+pub const SUCCESS_BG: u32 = 0xE8F5EAFF;
+pub const SUCCESS_BORDER: u32 = 0x3DA16566;
 
 /// 顶部分类标签的彩色圆点：文本绿、链接红、图片橙、收藏蓝、全部棕。
 pub const DOT_TEXT: u32 = 0x45C95AFF;
 pub const DOT_LINK: u32 = 0xF23B55FF;
 pub const DOT_IMAGE: u32 = 0xF39A32FF;
 pub const DOT_PINNED: u32 = 0x1B97F3FF;
-pub const DOT_ALL: u32 = 0xE0D1C1FF;
+pub const DOT_ALL: u32 = 0x8C7A65FF;
 
 /// 自定义分类圆点可选颜色；数据库里只存 palette index。
 pub const CATEGORY_COLORS: [u32; 12] = [

@@ -114,13 +114,13 @@ GitHub Pages 站点源码位于 [`docs/`](docs/index.html)，由 `.github/workfl
 - [Paste 式剪贴板面板改版说明（中文）](docs/clipboard-paste-redesign.md)
 - [Windows / macOS 兼容性（中文）](docs/cross-platform.md)
 
-> 首次部署时，如果 Pages 尚未启用，请在仓库 `Settings → Pages → Build and deployment` 把 Source 设为 **GitHub Actions** 后重新运行 `Deploy docs to GitHub Pages`。workflow 中的 Pages action 也会尝试自动启用。
+> 首次部署需要在仓库 `Settings → Pages → Build and deployment` 把 Source 设为 **GitHub Actions**，然后重新运行 `Deploy docs to GitHub Pages`。`GITHUB_TOKEN` 没有权限首次创建 Pages 站点，所以这一步需要仓库管理员在网页上启用一次。
 
 ### 跨平台状态与已知限制
 
 - **Windows 是当前已验证主平台**：Windows 11 24H2，`cargo test`、clippy、格式化和构建均通过。
 - **macOS**：共享版 UI、SQLite、轮询逻辑以及原生剪贴板写回/来源识别代码已实现；这台 Windows 开发机无法完成 macOS 的完整编译与实机验证，详见 [跨平台矩阵](docs/cross-platform.md)。Release 中会提供 macOS arm64 资产，但属于实验性、未签名。
-- **背景**：当前稳定版本是暖炭灰色、不透明的深色主题，卡片头部保留彩色。系统亚克力模糊与只透背景的透明窗口方案在这台 Windows 机器上未能可靠工作，已回退；macOS vibrancy 尚未验证。
+- **背景**：当前稳定版本是浅灰色主面板，搭配白色设置窗口、详情窗口、右键菜单和卡片正文；卡片头部保留彩色，文字为深色。系统亚克力模糊与只透背景的透明窗口方案在这台 Windows 机器上未能可靠工作，已回退；macOS vibrancy 尚未验证。
 - **来源识别不是精确协议**：两端都是尽力而为，无法保证所有应用与输入方式都能识别。
 
 ### 项目结构
@@ -133,7 +133,7 @@ src/                       Rust 应用源码
   clipboard.rs             剪贴板采样与类型识别
   store.rs                 SQLite 持久化与迁移
   platform.rs              Windows / macOS 原生桥接
-  ui/theme.rs              暖炭灰深色主题令牌
+  ui/theme.rs              浅灰背景与白色表面主题令牌
 docs/                      GitHub Pages 静态站点与截图
 scripts/                   发布打包脚本
 .github/workflows/         Release 与 Pages 工作流
@@ -243,13 +243,13 @@ The site includes a language switch, features and screenshots, shortcuts, downlo
 - [Clipboard panel redesign notes](docs/clipboard-paste-redesign.md)
 - [Windows / macOS compatibility](docs/cross-platform.md)
 
-> On the first deployment, if Pages is not enabled yet, set `Settings → Pages → Build and deployment → Source` to **GitHub Actions** and re-run `Deploy docs to GitHub Pages`. The Pages action also attempts to enable it automatically.
+> Before the first deployment, set `Settings → Pages → Build and deployment → Source` to **GitHub Actions**, then re-run `Deploy docs to GitHub Pages`. `GITHUB_TOKEN` cannot create a Pages site for the first time, so a repository administrator needs to enable it once in the web UI.
 
 ### Platform notes and known limits
 
 - **Windows is the verified platform**: Windows 11 24H2, with `cargo test`, clippy, formatting and build passing.
 - **macOS**: shared UI, SQLite, polling, and native clipboard write-back / source detection code are implemented. Full compilation and on-device validation could not be done on this Windows development machine; see the [platform matrix](docs/cross-platform.md). The macOS arm64 release asset is experimental and unsigned.
-- **Background**: the stable look is a warm-charcoal, opaque dark theme with colorful card headers. System acrylic blur and background-only transparent windows did not work reliably on the test Windows machine and were rolled back; macOS vibrancy is untested.
+- **Background**: the stable look uses a light gray main panel with white settings, detail windows, context menus and card bodies, plus colorful card headers and dark text. System acrylic blur and background-only transparent windows did not work reliably on the test Windows machine and were rolled back; macOS vibrancy is untested.
 - **Source detection is best-effort**, not a protocol guarantee. Some applications and background writers will be missing or misattributed.
 
 ### Project layout
@@ -262,7 +262,7 @@ src/                      Rust application sources
   clipboard.rs            Clipboard sampling and type detection
   store.rs                SQLite persistence and migrations
   platform.rs             Windows / macOS native bridges
-  ui/theme.rs             Warm charcoal dark-theme tokens
+  ui/theme.rs             Light gray background and white surface theme tokens
 docs/                     GitHub Pages static site and screenshots
 scripts/                  Release packaging scripts
 .github/workflows/        Release and Pages workflows

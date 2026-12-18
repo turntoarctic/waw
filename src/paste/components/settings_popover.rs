@@ -57,7 +57,7 @@ fn small_button(
         button = button
             .text_color(rgba(DANGER))
             .bg(rgba(DANGER_BG))
-            .hover(|style| style.bg(rgba(0xFF8C8C3D)));
+            .hover(|style| style.bg(rgba(0xF4DCD5FF)));
     } else {
         button = button
             .text_color(rgba(TEXT_SECONDARY))
@@ -77,7 +77,7 @@ fn toggle(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
         .flex_shrink_0()
         .rounded_full()
         .cursor_pointer()
-        .bg(rgba(if on { ACCENT } else { 0xFFFFFF33 }))
+        .bg(rgba(if on { ACCENT } else { 0xC9CED6FF }))
         .child(
             div()
                 .absolute()

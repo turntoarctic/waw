@@ -17,8 +17,8 @@ pub fn apply(window: &gpui_kit::Window) {
         return;
     };
     let hwnd = HWND(win32.hwnd.get() as *mut core::ffi::c_void);
-    // 面板使用深色透明玻璃，固定深色 Acrylic 材质，和浅色文字/彩色卡片一致。
-    let dark_mode = BOOL(1);
+    // 当前是浅灰界面：跟随浅色外观，避免系统深色材质影响窗口阴影与边框。
+    let dark_mode = BOOL(0);
     let backdrop = DWMSBT_TRANSIENTWINDOW;
     unsafe {
         let _ = DwmSetWindowAttribute(

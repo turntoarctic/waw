@@ -14,7 +14,7 @@
 ## 视觉方向
 
 - **窗口与定位**：主显示器底部居中，底边距离屏幕底部 `10px`（仍覆盖任务栏区域）；生产窗口使用 `WindowKind::PopUp`（Windows 上加 `WS_EX_TOPMOST`），因此层级最高、不会被其他普通窗口或任务栏盖住。窗口几何与面板等大，没有外层透明 padding、外层阴影或贴边全宽形态。
-- **整体**：暖灰深色主题（不是纯黑）：主面板 `PANEL = 0x322E2AB8`（约 72% alpha），设置/详情 `WINDOW_SURFACE = 0x37312CCC`，卡片正文 `CARD_BODY = 0x3A332EE6`；16px 圆角、暖白内描边 `PANEL_BORDER = 0xFFE5CC40`。文字为 `TEXT_PRIMARY = 0xF1F6FFFF` 到 `TEXT_FAINT = 0x74859CFF` 的冷调灰阶，边框和悬停为带蓝调的 alpha 白，强调蓝 `ACCENT = 0x2B9CFFFF`。工具箱外壳用同样的 `0x322E2AB8`；搜索框 `0xFFE5CC14`、普通按钮 `0xFFE5CC1F`、选中胶囊 `0xFFE5CC29`。当前稳定版本不启用整窗透明/颜色键，保留正确圆角与不透明的文字卡片。
+- **整体**：浅灰浅色主题：主面板 `PANEL = 0xF1F2F3FF`，工具箱外壳 `SHELL` 相同；设置/详情 `WINDOW_SURFACE = 0xFFFFFFFF`，卡片正文、右键菜单和设置行 `CARD_BODY = 0xFFFFFFFF`；16px 圆角、`PANEL_BORDER = 0xFFFFFFCC`。文字为 `TEXT_PRIMARY = 0x1F2328FF` 到 `TEXT_FAINT = 0x8B949EFF` 的中性灰阶，边框/悬停为深色低 alpha，强调蓝 `ACCENT = 0x168CF0FF`。搜索框 `SEARCH_BG = 0xFFFFFFFF`、普通按钮 `SURFACE_3 = 0xE6E9EDFF`、选中胶囊 `ACTIVE_PILL_BG = 0xFFFFFFFF`。
 - **顶部 42px 导航条**：初始状态居中排列「搜索图标 → 分类标签条 → 最右侧加号」，右上角另有 `…`（打开独立透明 popover 窗口，见下表）。栏内顶部保留 `6px` 上边距，避免搜索按钮贴住窗口顶边；右上角 `…` 也下移到 `top: 12px`。**默认没有文本/链接/图片/收藏这些内置分类，只保留一个「剪贴板」分类**；自定义分类按创建顺序接在它后面。当前分类是蓝底白字胶囊（`ACCENT`），当前分类高度 28px、左右内边距 10px，其他标签内边距 6px、间距 6px。分类过多时**只有中间的自定义分类条横向滚动**——搜索按钮与「剪贴板」标签固定在最左侧，`+` 和 `…` 固定在右侧；选中或新增分类会自动把对应自定义分类滚入可视区（行内滚轮也可横向滚动）。
 - **内容区**：`200×180` 彩色卡片（18px 圆角），横向间距收紧到 `10px`，卡片区域四周留白为左右 padding `20px`、上 `18px`、下 `42px`（底部同时给 toast 留空间，toast 不再压住卡片）。顶部栏为 42px（36px 内容区 + 6px 上边距），卡片顶部相对窗口顶为 y=60；窗口高相应变为 **282px**（`42 + 18 + 180 + 42`）。在 1920 屏幕、1536 逻辑宽度下宽约 `1504px`，可用内容宽 `1504 - 40 = 1464px`，`7×200 + 6×10 = 1460px`，7 张完整卡片仍能全部显示（右侧余 4px）；更窄屏幕会露出下一张的边缘，超出宽度时卡片轨道仍可横向滚动，方向键自动把选中项滚入可视区。
 - **卡片结构**（`paste/components/clip_card.rs`）：
@@ -72,7 +72,7 @@
 ## 工具箱窗口：小组件看板（2026-12-18）
 
 - 固定窗口 `760×376` 逻辑像素，`is_resizable: false`，不可缩小、放大或最大化；上下左右外边距与卡片间距统一为 `12px`，卡片内部 padding 为 `10px`。窗口背景透明、根节点 `rounded(16px) + overflow_hidden()` 裁切；剪贴板外窗 `PANEL_RADIUS = 16`，设置 popover 也用 16px。窗口内的详情弹窗、右键菜单、颜色下拉浮层同样统一 `rounded(16px)`，所有窗口/浮层的圆角保持一致。
-- 暖灰底（`#F4F1EA`）上的 **天气主导布局**：左上角是最大的天气卡（默认约 `434×190`），右侧上下排列 OCR / 密码管理两张小卡（约 `290×89`），底部并排剪贴板 / 截图（约 `362×150`）；上下左右外边距与卡片间距统一 `12px`。天气卡高度与右侧两张小卡高度之和对齐，底部两张卡等宽。
+- 浅灰底（`#F1F2F3`）上的 **天气主导布局**：左上角是最大的天气卡（默认约 `434×190`），右侧上下排列 OCR / 密码管理两张小卡（约 `290×89`），底部并排剪贴板 / 截图（约 `362×150`）；上下左右外边距与卡片间距统一 `12px`。天气卡高度与右侧两张小卡高度之和对齐，底部两张卡等宽。
 - 顶部是一条 `12px` 高的**空白拖拽区**（没有标题、图标，也没有窗口按钮）；操作反馈会在拖拽区中央短暂显示一行浅色提示（1.8 秒后消失）。窗口拿到过焦点后一旦失去焦点就直接调用 `remove_window()` 关闭。
 - **天气** 卡片：后台线程请求 Open-Meteo 的**未来五天**预报（北京，`forecast_days=5`，`weather_code`、最高/最低温），显示今天 / 明天 / 后天 / 周几、天气图标、最高最低温与日期；正在加载显示「正在获取天气…」，失败显示错误与「点击刷新重试」。卡片内没有「刷新/设置」按钮，**单击整张天气卡**强制重新请求。`weather.rs` 维护应用常驻托盘期间的内存缓存：成功请求记录 `Instant`，TTL 30 分钟；工具箱每次重新创建时 `ensure_weather` 先取新鲜缓存并直接显示，过期或从未请求过才发网络请求。HTTP 客户端使用 `ureq`，自动读取代理环境变量。
 - 剪贴板卡片（一张完整卡片）：头部是图标、标题、状态胶囊；中间只显示「历史/置顶数量」。**卡片内没有按钮**，单击整张卡片调用 `overlay::toggle` 打开剪贴板面板（暂停/启动监听与清空历史移到了剪贴板窗口的 `…` 设置 popover）。
@@ -113,8 +113,8 @@
 | `paste/actions.rs` | 所有会改状态或产生系统副作用的事：键盘路由、搜索展开/聚焦/清空、置顶、删除、粘贴、加载更早一页 |
 | `paste/view.rs` | 从共享状态取只读快照，编排 header / rail（底部提示条已移除），按需叠加浮动 toast 和右键菜单，并给内容切换加淡入上滑动画；`components/detail_dialog.rs` 的 `DetailWindow` 是独立详情窗口视图 |
 | `paste/components/*` | 可独立阅读的视觉组件，每个文件只关心自己的布局和样式 |
-| `acrylic.rs` | Windows 深色窗口提示（TransientWindow backdrop 属性；当前稳定版实际表现为不透明暖调深色，模糊未在本机生效） |
-| `ui/theme.rs` | 暖灰深色主题令牌、卡片头部色板、渐变与输入光标/选区颜色 |
+| `acrylic.rs` | Windows 窗口外观提示（浅色；TransientWindow backdrop 属性在本机没有可见模糊效果） |
+| `ui/theme.rs` | 浅灰背景与白色表面主题令牌、卡片头部色板、渐变与输入光标/选区颜色 |
 | `ui/widgets.rs` | 可复用的小组件构造器，避免重复写图标、次按钮逻辑 |
 
 ### 锁与 IO 约束
@@ -146,7 +146,7 @@ Windows 的剪贴板同一时刻只能由一个线程安全地操作。后台轮
 - 设置弹窗多分类验收：预置 22 个长名称分类后打开设置 popover，窗口尺寸从 CUA 的 `468×409` 变成 `468×609`（逻辑 `360×480`）；首屏完整显示分类 01–06，第 07 行在底部滚动区边缘，上方开关/清空历史/分类管理标题、底部状态条均保持固定，标题右侧显示「共 22 个 · 滚动查看更多」。在分类列表内滚轮滚动后首行从分类 01 变为分类 02（截图 `category-settings-many-scrolled.png`），设置区未移动，说明滚动只作用于 `settings-category-scroll` 列表。
 - 分类级联删除验收：隔离数据库预置 4 张卡片，其中 2 张属于「工作」、1 张属于「生活」、1 张未分类；在设置 popover 点「工作」的「删除」后，界面即时显示「已删除分类及其中的 2 条数据」（见 `category-delete-cascade.png`）。SQLite 断言只剩 `items` 的 ID 1、4，`categories` 只剩 ID 2「生活」，`item_categories` 只剩 `(2, 4)`；`Store::delete_category` 现在在同一事务中删除成员条目、成员关系和分类，并对未知分类返回 `None`，新单测 `deleting_category_also_deletes_its_member_items` 与 `removing_items_clears_category_members_and_keeps_surviving_selection` 覆盖数据库级联及内存列表/选中项更新。
 - 卡片区留白、顶栏高度与可选文本验收：预置 7 张卡片后，顶部栏 42px（36px 内容区 + 6px 上边距，搜索框 `292×32`，搜索态截图确认占位与图标不裁切），卡片区域左右留白 20px、上 18px、下 42px；卡片顶部相对窗口顶为 y=60，toast 区域与卡片不重叠。7 张 200×180 卡片在 10px 间距下仍完整显示一行（见更新后的 `clipboard-overlay-main.png`，逻辑窗口高 282）。详情正文改为 `SelectableText` 后，鼠标拖过文字出现蓝色选区（`clipboard-card-detail-selection.png`）；`gpui_kit::open_window` 已自动包裹 `Root`（内含 `TextSelectionLayer` 并绑定 `ctrl-c → Copy`），窗口自身的按键处理只消费 Esc，Ctrl+C 会由 Root 将 `TextSelection::selected_text` 写入剪贴板。
-- 暖调深色主题验收：剪贴板面板、设置、详情和工具箱截图均确认暖炭灰背景、暖白文字与原有彩色卡片头部一致；7 张卡片在 `0x322E2AB8` 面板上仍单行完整显示，选中为亮蓝描边/光晕。之前的整窗透明方案因会让文字与卡片一起变淡并破坏圆角而回退；最终保留稳定不透明的暖调主题。
+- 浅灰主题验收：剪贴板主面板为浅灰底、卡片正文白色且保留彩色头部；设置和右键菜单为白色表面，详情窗口也是白色。7 张卡片在浅灰面板上仍单行完整显示，选中为蓝色描边/光晕。整窗透明方案因会让文字与卡片一起变淡并破坏圆角而回退；最终保留稳定不透明的浅色主题。
 - 新自动子类型验收：隔离数据库预置 `#FF5733`、`hello@example.com`、`+86 138-0013-8000`、`C:\\Users\\me\\projects\\gpui-hello\\README.md`、`{"theme":"dark","n":2}` 和普通文本 6 条；卡片依次显示「颜色 / 邮箱 / 电话 / 路径 / JSON / 文本」类型名，带专属图标与紫 / 天蓝 / 绿 / 灰蓝 / 粉 / 黄配色（见 `clipboard-overlay-smart-kinds.png`）。新增单测 `automatic_kinds_recognize_color_email_phone_path_and_json` 覆盖正例、`automatic_kinds_reject_partial_or_ambiguous_text` 覆盖句子中的片段、短 hex、缺 TLD 的邮箱、少于 7 位数字和非整段 JSON 等负例。
 - 截图见 `docs/screenshots/clipboard-overlay-main.png`、`clipboard-overlay-search.png`、`clipboard-overlay-copy-success.png`、`clipboard-overlay-source-app.png`、`clipboard-overlay-smart-kinds.png`、`category-color-dropdown.png`、`category-color-dropdown-settings.png`、`clipboard-overlay-many-categories.png`、`category-settings.png`、`category-settings-many.png`、`category-settings-many-scrolled.png`、`category-delete-cascade.png`、`clipboard-card-context-menu.png`、`clipboard-card-move-menu.png`、`clipboard-card-move-menu-scrolled.png`、`clipboard-card-detail.png`、`clipboard-card-detail-selection.png`、`clipboard-card-drag.png`、`clipboard-card-drag-hover.png`、`toolbox-widgets.png`。
 
