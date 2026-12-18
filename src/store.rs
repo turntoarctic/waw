@@ -25,6 +25,8 @@ pub struct ClipItem {
 pub struct ClipCategory {
     pub id: i64,
     pub name: String,
+    /// Palette index in `ui::theme::CATEGORY_COLORS`.
+    pub color: u8,
 }
 
 pub struct Store {
@@ -56,7 +58,8 @@ impl Store {
              );
              CREATE TABLE IF NOT EXISTS categories (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
-                 name TEXT NOT NULL UNIQUE
+                 name TEXT NOT NULL UNIQUE,
+                 color INTEGER NOT NULL DEFAULT 0
              );
              CREATE TABLE IF NOT EXISTS item_categories (
                  category_id INTEGER NOT NULL,
@@ -82,7 +85,27 @@ impl Store {
                 [],
             )?;
         }
-        conn.execute_batch("PRAGMA user_version = 3;")?;
+        let has_color = {
+            let mut stmt = conn.prepare("PRAGMA table_info(categories)")?;
+            let columns = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let mut found = false;
+            for column in columns {
+                if column? == "color" {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+        if !has_color {
+            conn.execute(
+                "ALTER TABLE categories ADD COLUMN color INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+            // 旧版本按 id 轮换四种颜色；迁移后保持原有观感。
+            conn.execute("UPDATE categories SET color = id % 4", [])?;
+        }
+        conn.execute_batch("PRAGMA user_version = 4;")?;
         Ok(())
     }
 
@@ -165,11 +188,12 @@ impl Store {
     pub fn categories(&self) -> rusqlite::Result<Vec<ClipCategory>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, name FROM categories ORDER BY id")?;
+            .prepare("SELECT id, name, color FROM categories ORDER BY id")?;
         let rows = stmt.query_map([], |row| {
             Ok(ClipCategory {
                 id: row.get(0)?,
                 name: row.get(1)?,
+                color: row.get::<_, i64>(2)? as u8,
             })
         })?;
         rows.collect()
@@ -184,9 +208,16 @@ impl Store {
     }
 
     /// 新建分类，并把当前可见的条目保存为该分类的初始成员。
-    pub fn create_category(&self, name: &str, item_ids: &[i64]) -> rusqlite::Result<ClipCategory> {
-        self.conn
-            .execute("INSERT INTO categories (name) VALUES (?1)", [name])?;
+    pub fn create_category(
+        &self,
+        name: &str,
+        color: u8,
+        item_ids: &[i64],
+    ) -> rusqlite::Result<ClipCategory> {
+        self.conn.execute(
+            "INSERT INTO categories (name, color) VALUES (?1, ?2)",
+            rusqlite::params![name, color as i64],
+        )?;
         let id = self.conn.last_insert_rowid();
         let mut insert = self.conn.prepare(
             "INSERT OR IGNORE INTO item_categories (category_id, item_id) VALUES (?1, ?2)",
@@ -197,7 +228,15 @@ impl Store {
         Ok(ClipCategory {
             id,
             name: name.to_string(),
+            color,
         })
+    }
+
+    pub fn set_category_color(&self, id: i64, color: u8) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE categories SET color = ?1 WHERE id = ?2",
+            rusqlite::params![color as i64, id],
+        )? > 0)
     }
 
     pub fn rename_category(&self, id: i64, name: &str) -> rusqlite::Result<bool> {
@@ -372,7 +411,7 @@ mod tests {
         let (category, item_id) = {
             let s = Store::open(&path).unwrap();
             let item = s.upsert(&clip(1, "categorize me")).unwrap().unwrap();
-            let category = s.create_category("工作", &[item.id]).unwrap();
+            let category = s.create_category("工作", 4, &[item.id]).unwrap();
             assert_eq!(s.categories().unwrap(), vec![category.clone()]);
             assert_eq!(s.category_items().unwrap(), vec![(category.id, item.id)]);
             (category, item.id)
@@ -383,6 +422,9 @@ mod tests {
             reopened.category_items().unwrap(),
             vec![(category.id, item_id)]
         );
+        assert_eq!(reopened.categories().unwrap()[0].color, 4);
+        assert!(reopened.set_category_color(category.id, 5).unwrap());
+        assert_eq!(reopened.categories().unwrap()[0].color, 5);
         assert!(reopened.rename_category(category.id, "工作二").unwrap());
         assert_eq!(reopened.categories().unwrap()[0].name, "工作二");
         assert!(reopened.delete_category(category.id).unwrap());

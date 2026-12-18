@@ -27,15 +27,6 @@ pub struct SettingsPopover {
     _subscription: Subscription,
 }
 
-fn category_color(id: i64) -> u32 {
-    match id.rem_euclid(4) {
-        0 => DOT_TEXT,
-        1 => DOT_LINK,
-        2 => DOT_IMAGE,
-        _ => DOT_PINNED,
-    }
-}
-
 fn small_button(
     id: impl Into<ElementId>,
     label: &'static str,
@@ -268,6 +259,30 @@ impl SettingsPopover {
         }
         cx.notify();
     }
+
+    fn set_color(&mut self, category_id: i64, color: u8, cx: &mut Context<Self>) {
+        let store = self.overlay.lock().unwrap().store.clone();
+        match store.lock().unwrap().set_category_color(category_id, color) {
+            Ok(true) => {
+                if let Some(category) = self
+                    .overlay
+                    .lock()
+                    .unwrap()
+                    .paste
+                    .categories
+                    .iter_mut()
+                    .find(|category| category.id == category_id)
+                {
+                    category.color = color;
+                }
+                self.message = Some("已更新分类颜色".into());
+                self.refresh_clipboard(cx);
+            }
+            Ok(false) => self.message = Some("分类不存在，可能已被删除".into()),
+            Err(error) => self.message = Some(format!("颜色保存失败：{error}").into()),
+        }
+        cx.notify();
+    }
 }
 
 impl Render for SettingsPopover {
@@ -306,8 +321,26 @@ impl Render for SettingsPopover {
                 .size(px(8.))
                 .rounded_full()
                 .flex_shrink_0()
-                .bg(rgba(category_color(id)));
+                .bg(rgba(category_palette_color(category.color)));
             if self.rename_target == Some(id) {
+                let mut swatches = div().flex().items_center().gap(px(3.)).flex_shrink_0();
+                for (index, color) in CATEGORY_COLORS.iter().enumerate() {
+                    let selected = category.color as usize == index;
+                    swatches = swatches.child(
+                        div()
+                            .id(format!("settings-color-{id}-{index}"))
+                            .size(px(if selected { 14. } else { 11. }))
+                            .flex_shrink_0()
+                            .rounded_full()
+                            .cursor_pointer()
+                            .bg(rgba(*color))
+                            .border_2()
+                            .border_color(rgba(if selected { ACCENT } else { 0x00000000 }))
+                            .on_click(cx.listener(move |this, _ev, _window, cx| {
+                                this.set_color(id, index as u8, cx);
+                            })),
+                    );
+                }
                 rows = rows.child(
                     div()
                         .h(px(34.))
@@ -320,6 +353,7 @@ impl Render for SettingsPopover {
                         .border_1()
                         .border_color(rgba(ACCENT))
                         .child(dot)
+                        .child(swatches)
                         .child(
                             div()
                                 .flex_1()

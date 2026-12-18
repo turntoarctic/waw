@@ -46,6 +46,15 @@ pub const DOT_IMAGE: u32 = 0xF39A32FF;
 pub const DOT_PINNED: u32 = 0x1B97F3FF;
 pub const DOT_ALL: u32 = 0x8C7A65FF;
 
+/// 自定义分类圆点可选颜色；数据库里只存 palette index。
+pub const CATEGORY_COLORS: [u32; 6] = [
+    DOT_TEXT, DOT_LINK, DOT_IMAGE, DOT_PINNED, 0x8B5CF6FF, 0x14B8A6FF,
+];
+
+pub fn category_palette_color(index: u8) -> u32 {
+    CATEGORY_COLORS[(index as usize) % CATEGORY_COLORS.len()]
+}
+
 #[derive(Clone, Copy)]
 pub struct KindPalette {
     pub from: u32,

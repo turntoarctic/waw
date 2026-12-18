@@ -47,15 +47,6 @@ fn tab_icon(tab: Filter) -> IconName {
     }
 }
 
-fn category_color(id: i64) -> u32 {
-    match id.rem_euclid(4) {
-        0 => DOT_TEXT,
-        1 => DOT_LINK,
-        2 => DOT_IMAGE,
-        _ => DOT_PINNED,
-    }
-}
-
 /// 顶部导航条，参考视频里的两种布局：
 /// - 未搜索：搜索图标 + 带图标的当前分类胶囊 + 彩色圆点分类标签；
 /// - 搜索中：展开的蓝色描边搜索框 + 只保留图标的彩色分类按钮。
@@ -166,7 +157,25 @@ pub fn render(
             let category_id = category.id;
             let active = active_category == Some(category_id);
             let id: gpui_kit::SharedString = format!("filter-category-{category_id}").into();
-            let dot_color = category_color(category_id);
+            let dot_color = category_palette_color(category.color);
+            let mut swatches = div().flex().items_center().gap(px(3.)).flex_shrink_0();
+            for (index, color) in CATEGORY_COLORS.iter().enumerate() {
+                let selected = category.color as usize == index;
+                swatches = swatches.child(
+                    div()
+                        .id(gpui_kit::SharedString::from(format!("draft-color-{index}")))
+                        .size(px(if selected { 13. } else { 10. }))
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .cursor_pointer()
+                        .bg(rgba(*color))
+                        .border_1()
+                        .border_color(rgba(if selected { 0xFFFFFFFF } else { 0x00000000 }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            actions::set_category_color(this, category_id, index as u8, cx);
+                        })),
+                );
+            }
             let button = if root.draft_category_id == Some(category_id) {
                 div()
                     .id(id)
@@ -182,7 +191,7 @@ pub fn render(
                     .border_color(rgba(ACCENT))
                     .child(div().size(px(9.)).rounded_full().bg(rgba(dot_color)))
                     .child(
-                        div().w(px(96.)).h_full().flex().items_center().child(
+                        div().w(px(86.)).h_full().flex().items_center().child(
                             Input::new(&root.category_input)
                                 .appearance(false)
                                 .bordered(false)
@@ -195,6 +204,7 @@ pub fn render(
                                 .text_color(rgba(TEXT_PRIMARY)),
                         ),
                     )
+                    .child(swatches)
             } else if active {
                 div()
                     .id(id)
@@ -396,7 +406,7 @@ pub fn render(
         let dot = div().size(px(11.)).rounded_full().bg(rgba(if active {
             0xFFFFFFFF
         } else {
-            category_color(category_id)
+            category_palette_color(category.color)
         }));
         let button = div()
             .id(id)

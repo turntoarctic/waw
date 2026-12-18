@@ -536,10 +536,12 @@ mod tests {
                 ClipCategory {
                     id: 1,
                     name: "工作".into(),
+                    color: 0,
                 },
                 ClipCategory {
                     id: 2,
                     name: "生活".into(),
+                    color: 1,
                 },
             ],
             vec![],

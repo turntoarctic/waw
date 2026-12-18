@@ -334,10 +334,11 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
             suffix += 1;
         }
     }
+    let color = (existing_names.len() % crate::ui::theme::CATEGORY_COLORS.len()) as u8;
 
     let created = {
         let store = root.store.lock().unwrap();
-        store.create_category(&name, &item_ids)
+        store.create_category(&name, color, &item_ids)
     };
     let category = match created {
         Ok(category) => category,
@@ -366,6 +367,39 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
     scroll_active_category(root);
     root.clear_toast();
     cx.notify();
+}
+
+/// 在新建分类的行内输入框或设置 popover 的编辑行里选择圆点颜色。
+pub fn set_category_color(
+    root: &mut PasteRoot,
+    category_id: i64,
+    color: u8,
+    cx: &mut Context<PasteRoot>,
+) {
+    let saved = {
+        let store = root.store.lock().unwrap();
+        store.set_category_color(category_id, color)
+    };
+    match saved {
+        Ok(true) => {
+            if let Some(category) = root
+                .overlay
+                .lock()
+                .unwrap()
+                .paste
+                .categories
+                .iter_mut()
+                .find(|category| category.id == category_id)
+            {
+                category.color = color;
+            }
+            cx.notify();
+        }
+        Err(error) => {
+            root.show_toast(ToastKind::Error, format!("保存分类颜色失败：{error}"), cx);
+        }
+        Ok(false) => {}
+    }
 }
 
 /// 分类行内改名：回车或失去焦点时保存；空名回退到「新分类」，重名自动追加序号。
