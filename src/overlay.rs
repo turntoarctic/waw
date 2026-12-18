@@ -86,11 +86,16 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
         });
     // 先在 overlay 锁外读库，避免和后台轮询/粘贴动作的锁顺序互相等待。
     let store = o.lock().unwrap().store.clone();
-    let items = store
-        .lock()
-        .unwrap()
-        .recent(paste::layout::PAGE_SIZE as i64)
-        .unwrap_or_default();
+    let (items, categories, category_items) = {
+        let guard = store.lock().unwrap();
+        (
+            guard
+                .recent(paste::layout::PAGE_SIZE as i64)
+                .unwrap_or_default(),
+            guard.categories().unwrap_or_default(),
+            guard.category_items().unwrap_or_default(),
+        )
+    };
     let rect = overlay_bounds(display_bounds);
 
     let mut state = o.lock().unwrap();
@@ -101,6 +106,7 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     // 每次打开都在窗口创建前抓一次前台窗口，供双击粘贴后恢复焦点。
     state.saved_focus = platform::capture_focus();
     state.paste.reset(items);
+    state.paste.set_categories(categories, category_items);
     state.was_active = false;
     drop(state);
 

@@ -9,12 +9,15 @@ use super::super::PasteRoot;
 use super::super::actions;
 use super::super::layout::HEADER_HEIGHT;
 use super::super::model::Filter;
+use crate::store::ClipCategory;
 use crate::ui::theme::*;
 use crate::ui::widgets::*;
 
 pub struct HeaderProps<'a> {
     pub filter: Filter,
     pub query: &'a str,
+    pub categories: &'a [ClipCategory],
+    pub active_category: Option<i64>,
 }
 
 fn tab_label(tab: Filter) -> &'static str {
@@ -44,6 +47,15 @@ fn tab_icon(tab: Filter) -> IconName {
     }
 }
 
+fn category_color(id: i64) -> u32 {
+    match id.rem_euclid(4) {
+        0 => DOT_TEXT,
+        1 => DOT_LINK,
+        2 => DOT_IMAGE,
+        _ => DOT_PINNED,
+    }
+}
+
 /// 顶部导航条，参考视频里的两种布局：
 /// - 未搜索：搜索图标 + 带图标的当前分类胶囊 + 彩色圆点分类标签；
 /// - 搜索中：展开的蓝色描边搜索框 + 只保留图标的彩色分类按钮。
@@ -55,6 +67,8 @@ pub fn render(
 ) -> impl IntoElement + use<> {
     let filter = props.filter;
     let query = props.query;
+    let categories = props.categories;
+    let active_category = props.active_category;
     let search_focused = root.search.focus_handle(cx).is_focused(window);
     let search_active = search_focused || !query.is_empty();
 
@@ -74,23 +88,23 @@ pub fn render(
                 actions::focus_search(this, window, cx);
             }));
 
-        let mut tabs = div().flex().items_center().gap(px(8.));
+        let mut tabs = div().flex().items_center().gap(px(6.));
         for tab in Filter::ALL {
-            let active = tab == filter;
+            let active = active_category.is_none() && tab == filter;
             let id: gpui_kit::SharedString = format!("filter-{}", tab_label(tab)).into();
             let button = if active {
                 div()
                     .id(id)
-                    .h(px(38.))
-                    .px(px(14.))
+                    .h(px(34.))
+                    .px(px(10.))
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .gap(px(7.))
+                    .gap(px(6.))
                     .cursor_pointer()
                     .bg(rgba(ACTIVE_PILL_BG))
                     .text_color(rgba(TEXT_PRIMARY))
-                    .text_size(px(13.5))
+                    .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .hover(|style| style.bg(rgba(0xCFC1AAFF)))
                     .child(icon(tab_icon(tab), 16.))
@@ -101,18 +115,18 @@ pub fn render(
             } else {
                 div()
                     .id(id)
-                    .h(px(38.))
-                    .px(px(8.))
+                    .h(px(34.))
+                    .px(px(6.))
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .gap(px(7.))
+                    .gap(px(6.))
                     .cursor_pointer()
                     .text_color(rgba(TEXT_SECONDARY))
-                    .text_size(px(13.))
+                    .text_size(px(12.5))
                     .font_weight(FontWeight::MEDIUM)
                     .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
-                    .child(div().size(px(10.)).rounded_full().bg(rgba(tab_color(tab))))
+                    .child(div().size(px(9.)).rounded_full().bg(rgba(tab_color(tab))))
                     .child(tab_label(tab))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_filter(this, tab, cx);
@@ -120,6 +134,72 @@ pub fn render(
             };
             tabs = tabs.child(button);
         }
+
+        for category in categories {
+            let category_id = category.id;
+            let active = active_category == Some(category_id);
+            let id: gpui_kit::SharedString = format!("filter-category-{category_id}").into();
+            let dot_color = category_color(category_id);
+            let button = if active {
+                div()
+                    .id(id)
+                    .h(px(34.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .bg(rgba(ACTIVE_PILL_BG))
+                    .text_color(rgba(TEXT_PRIMARY))
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .hover(|style| style.bg(rgba(0xCFC1AAFF)))
+                    .child(div().size(px(9.)).rounded_full().bg(rgba(dot_color)))
+                    .child(category.name.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        actions::select_category(this, category_id, cx);
+                    }))
+            } else {
+                div()
+                    .id(id)
+                    .h(px(34.))
+                    .px(px(6.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .text_color(rgba(TEXT_SECONDARY))
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
+                    .child(div().size(px(9.)).rounded_full().bg(rgba(dot_color)))
+                    .child(category.name.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        actions::select_category(this, category_id, cx);
+                    }))
+            };
+            tabs = tabs.child(button);
+        }
+
+        tabs = tabs.child(
+            div()
+                .id("add-category")
+                .size(px(28.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .cursor_pointer()
+                .text_color(rgba(TEXT_SECONDARY))
+                .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
+                .child(icon(IconName::Plus, 15.))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    actions::create_category(this, window, cx);
+                })),
+        );
 
         return div()
             .h(px(HEADER_HEIGHT))
@@ -156,7 +236,7 @@ pub fn render(
 
     let search_box = div()
         .id("search-field")
-        .w(px(438.))
+        .w(px(292.))
         .h(px(44.))
         .flex_shrink_0()
         .flex()
@@ -200,9 +280,9 @@ pub fn render(
         .child(clear)
         .child(icon(IconName::ListFilter, 16.).text_color(rgba(TEXT_MUTED)));
 
-    let mut dots = div().flex().items_center().gap(px(5.));
+    let mut dots = div().flex().items_center().gap(px(3.));
     for tab in Filter::ALL {
-        let active = tab == filter;
+        let active = active_category.is_none() && tab == filter;
         let id: gpui_kit::SharedString = format!("category-dot-{}", tab_label(tab)).into();
         let marker = div()
             .size(px(11.))
@@ -219,7 +299,7 @@ pub fn render(
         };
         let button = div()
             .id(id)
-            .size(px(30.))
+            .size(px(28.))
             .rounded_full()
             .flex()
             .items_center()
@@ -238,6 +318,54 @@ pub fn render(
             }));
         dots = dots.child(button);
     }
+    for category in categories {
+        let category_id = category.id;
+        let active = active_category == Some(category_id);
+        let id: gpui_kit::SharedString = format!("category-dot-custom-{category_id}").into();
+        dots = dots.child(
+            div()
+                .id(id)
+                .size(px(28.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .cursor_pointer()
+                .bg(if active {
+                    rgba(ACTIVE_PILL_BG)
+                } else {
+                    rgba(0x00000000)
+                })
+                .hover(|style| style.bg(rgba(HOVER)))
+                .child(
+                    div()
+                        .size(px(11.))
+                        .rounded_full()
+                        .bg(rgba(category_color(category_id))),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    actions::select_category(this, category_id, cx);
+                })),
+        );
+    }
+    dots = dots.child(
+        div()
+            .id("add-category-search")
+            .size(px(28.))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .cursor_pointer()
+            .text_color(rgba(TEXT_SECONDARY))
+            .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
+            .child(icon(IconName::Plus, 15.))
+            .on_click(cx.listener(|this, _, window, cx| {
+                actions::create_category(this, window, cx);
+            })),
+    );
 
     div()
         .h(px(HEADER_HEIGHT))

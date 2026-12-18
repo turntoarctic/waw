@@ -39,9 +39,6 @@ pub const SUCCESS: u32 = 0x1F7A4DFF;
 pub const SUCCESS_BG: u32 = 0xE8F5EAFF;
 pub const SUCCESS_BORDER: u32 = 0x3DA16566;
 
-pub const KEYCAP_BG: u32 = 0xE9DDCAFF;
-pub const KEYCAP_BORDER: u32 = 0x3C302028;
-
 /// 顶部分类标签的彩色圆点：文本绿、链接红、图片橙、收藏蓝、全部棕。
 pub const DOT_TEXT: u32 = 0x45C95AFF;
 pub const DOT_LINK: u32 = 0xF23B55FF;

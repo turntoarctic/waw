@@ -16,17 +16,12 @@ use crate::store::ClipItem;
 
 gpui_kit::actions!(clipboard_panel, [PreviousCategory, NextCategory]);
 
-/// 在全部、文本、链接、图片、收藏之间循环切换分类。
+/// 在内置筛选与自定义分类之间循环切换。
 pub fn cycle_filter(root: &mut PasteRoot, forward: bool, cx: &mut Context<PasteRoot>) {
-    let next = {
-        let shared = root.overlay.lock().unwrap();
-        if forward {
-            shared.paste.filter.next()
-        } else {
-            shared.paste.filter.previous()
-        }
-    };
-    select_filter(root, next, cx);
+    root.overlay.lock().unwrap().paste.cycle_category(forward);
+    root.scroll.scroll_to_item(0);
+    root.clear_toast();
+    cx.notify();
 }
 
 pub fn focus_search(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
@@ -259,6 +254,87 @@ pub fn select_filter(root: &mut PasteRoot, filter: Filter, cx: &mut Context<Past
     root.scroll.scroll_to_item(0);
     root.clear_toast();
     cx.notify();
+}
+
+pub fn select_category(root: &mut PasteRoot, category_id: i64, cx: &mut Context<PasteRoot>) {
+    root.overlay
+        .lock()
+        .unwrap()
+        .paste
+        .select_category(category_id);
+    root.scroll.scroll_to_item(0);
+    root.clear_toast();
+    cx.notify();
+}
+
+/// 顶部加号：把当前搜索词（没有搜索词则用「新分类」）作为名称，
+/// 新建分类并把当前可见的剪贴板条目收进去，然后自动切换到新分类。
+pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
+    let (base_name, item_ids, existing_names) = {
+        let shared = root.overlay.lock().unwrap();
+        let paste = &shared.paste;
+        let query = paste.query.split_whitespace().collect::<Vec<_>>().join(" ");
+        let base_name: String = if query.is_empty() {
+            "新分类".to_string()
+        } else {
+            query.chars().take(16).collect()
+        };
+        let item_ids = paste
+            .visible()
+            .into_iter()
+            .map(|index| paste.items[index].id)
+            .collect::<Vec<_>>();
+        let existing_names = paste
+            .categories
+            .iter()
+            .map(|category| category.name.clone())
+            .collect::<Vec<_>>();
+        (base_name, item_ids, existing_names)
+    };
+
+    let mut name = base_name.clone();
+    if existing_names.contains(&name) {
+        let mut suffix = 2usize;
+        loop {
+            let candidate = format!("{base_name} {suffix}");
+            if !existing_names.contains(&candidate) {
+                name = candidate;
+                break;
+            }
+            suffix += 1;
+        }
+    }
+
+    let created = {
+        let store = root.store.lock().unwrap();
+        store.create_category(&name, &item_ids)
+    };
+    let category = match created {
+        Ok(category) => category,
+        Err(error) => {
+            root.show_toast(ToastKind::Error, format!("新增分类失败：{error}"), cx);
+            return;
+        }
+    };
+
+    {
+        let mut shared = root.overlay.lock().unwrap();
+        shared.paste.categories.push(category.clone());
+        shared.paste.category_items.insert(category.id, item_ids);
+        shared.paste.query.clear();
+        shared.paste.select_category(category.id);
+    }
+    root.search
+        .update(cx, |state, cx| state.set_value("", window, cx));
+    window.focus(&root.focus_handle, cx);
+    root.scroll.scroll_to_item(0);
+    root.clear_toast();
+    cx.notify();
+    root.show_toast(
+        ToastKind::Success,
+        format!("已新增分类：{}", category.name),
+        cx,
+    );
 }
 
 pub fn clear_search(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {

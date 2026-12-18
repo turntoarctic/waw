@@ -21,6 +21,12 @@ pub struct ClipItem {
     pub pinned: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipCategory {
+    pub id: i64,
+    pub name: String,
+}
+
 pub struct Store {
     conn: rusqlite::Connection,
 }
@@ -47,6 +53,15 @@ impl Store {
                  html TEXT,
                  image BLOB,
                  pinned INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS categories (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT NOT NULL UNIQUE
+             );
+             CREATE TABLE IF NOT EXISTS item_categories (
+                 category_id INTEGER NOT NULL,
+                 item_id INTEGER NOT NULL,
+                 PRIMARY KEY (category_id, item_id)
              );",
         )?;
         let has_pinned = {
@@ -67,7 +82,7 @@ impl Store {
                 [],
             )?;
         }
-        conn.execute_batch("PRAGMA user_version = 2;")?;
+        conn.execute_batch("PRAGMA user_version = 3;")?;
         Ok(())
     }
 
@@ -145,6 +160,44 @@ impl Store {
 
     pub fn clear(&self) -> rusqlite::Result<usize> {
         self.conn.execute("DELETE FROM items", [])
+    }
+
+    pub fn categories(&self) -> rusqlite::Result<Vec<ClipCategory>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name FROM categories ORDER BY id")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(ClipCategory {
+                id: row.get(0)?,
+                name: row.get(1)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn category_items(&self) -> rusqlite::Result<Vec<(i64, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT category_id, item_id FROM item_categories ORDER BY category_id, item_id",
+        )?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect()
+    }
+
+    /// 新建分类，并把当前可见的条目保存为该分类的初始成员。
+    pub fn create_category(&self, name: &str, item_ids: &[i64]) -> rusqlite::Result<ClipCategory> {
+        self.conn
+            .execute("INSERT INTO categories (name) VALUES (?1)", [name])?;
+        let id = self.conn.last_insert_rowid();
+        let mut insert = self.conn.prepare(
+            "INSERT OR IGNORE INTO item_categories (category_id, item_id) VALUES (?1, ?2)",
+        )?;
+        for &item_id in item_ids {
+            insert.execute([id, item_id])?;
+        }
+        Ok(ClipCategory {
+            id,
+            name: name.to_string(),
+        })
     }
 }
 
@@ -294,5 +347,25 @@ mod tests {
         assert!(!items[0].pinned);
         let pinned = s.set_pinned(items[0].id, true).unwrap().unwrap();
         assert!(pinned.pinned);
+    }
+
+    #[test]
+    fn categories_persist_their_members() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("categories.db");
+        let (category, item_id) = {
+            let s = Store::open(&path).unwrap();
+            let item = s.upsert(&clip(1, "categorize me")).unwrap().unwrap();
+            let category = s.create_category("工作", &[item.id]).unwrap();
+            assert_eq!(s.categories().unwrap(), vec![category.clone()]);
+            assert_eq!(s.category_items().unwrap(), vec![(category.id, item.id)]);
+            (category, item.id)
+        };
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.categories().unwrap(), vec![category.clone()]);
+        assert_eq!(
+            reopened.category_items().unwrap(),
+            vec![(category.id, item_id)]
+        );
     }
 }

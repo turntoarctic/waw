@@ -3,7 +3,6 @@ use gpui_kit::{
     BoxShadow, FontWeight, IntoElement, ParentElement as _, Styled as _, div, px, rgba,
 };
 
-use super::super::layout::FOOTER_HEIGHT;
 use super::super::{Toast, ToastKind};
 use crate::ui::theme::*;
 use crate::ui::widgets::*;
@@ -31,7 +30,7 @@ pub fn render(toast: &Toast) -> impl IntoElement + use<> {
         .absolute()
         .left(px(0.))
         .right(px(0.))
-        .bottom(px(FOOTER_HEIGHT + 8.))
+        .bottom(px(8.))
         .flex()
         .justify_center()
         .child(

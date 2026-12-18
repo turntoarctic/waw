@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use gpui_kit::SharedString;
 
 use crate::clipboard::{now_ms, preview_text};
-use crate::store::ClipItem;
+use crate::store::{ClipCategory, ClipItem};
 
 use super::layout::PAGE_SIZE;
 use super::thumbs::ThumbCache;
@@ -45,26 +45,6 @@ impl Filter {
             Filter::Link => kind_of(item) == ClipKind::Link,
             Filter::Image => kind_of(item) == ClipKind::Image,
             Filter::Pinned => item.pinned,
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Filter::All => Filter::Text,
-            Filter::Text => Filter::Link,
-            Filter::Link => Filter::Image,
-            Filter::Image => Filter::Pinned,
-            Filter::Pinned => Filter::All,
-        }
-    }
-
-    pub fn previous(self) -> Self {
-        match self {
-            Filter::All => Filter::Pinned,
-            Filter::Text => Filter::All,
-            Filter::Link => Filter::Text,
-            Filter::Image => Filter::Link,
-            Filter::Pinned => Filter::Image,
         }
     }
 }
@@ -168,6 +148,9 @@ pub struct PasteState {
     pub selected: usize,
     pub query: String,
     pub filter: Filter,
+    pub categories: Vec<ClipCategory>,
+    pub category_items: HashMap<i64, Vec<i64>>,
+    pub active_category: Option<i64>,
     pub has_more: bool,
 }
 
@@ -180,6 +163,9 @@ impl Default for PasteState {
             selected: 0,
             query: String::new(),
             filter: Filter::All,
+            categories: Vec::new(),
+            category_items: HashMap::new(),
+            active_category: None,
             has_more: false,
         }
     }
@@ -191,6 +177,7 @@ impl PasteState {
         self.items = items;
         self.query.clear();
         self.filter = Filter::All;
+        self.active_category = None;
         self.selected = 0;
         self.has_more = self.items.len() >= PAGE_SIZE;
         sort_items(&mut self.items);
@@ -206,6 +193,15 @@ impl PasteState {
     }
 
     pub fn visible(&self) -> Vec<usize> {
+        if let Some(category_id) = self.active_category {
+            let Some(allowed) = self.category_items.get(&category_id) else {
+                return Vec::new();
+            };
+            return filter_indices(&self.items, &self.previews, &self.query, Filter::All)
+                .into_iter()
+                .filter(|&index| allowed.contains(&self.items[index].id))
+                .collect();
+        }
         filter_indices(&self.items, &self.previews, &self.query, self.filter)
     }
 
@@ -263,7 +259,54 @@ impl PasteState {
 
     pub fn select_filter(&mut self, filter: Filter) {
         self.filter = filter;
+        self.active_category = None;
         self.selected = 0;
+    }
+
+    pub fn select_category(&mut self, category_id: i64) {
+        self.active_category = Some(category_id);
+        self.selected = 0;
+    }
+
+    pub fn cycle_category(&mut self, forward: bool) {
+        let current = if let Some(category_id) = self.active_category {
+            self.categories
+                .iter()
+                .position(|category| category.id == category_id)
+                .map(|index| Filter::ALL.len() + index)
+        } else {
+            Filter::ALL.iter().position(|&tab| tab == self.filter)
+        };
+        let total = Filter::ALL.len() + self.categories.len();
+        let Some(mut position) = current else {
+            self.select_filter(Filter::All);
+            return;
+        };
+        if forward {
+            position = (position + 1) % total;
+        } else {
+            position = (position + total - 1) % total;
+        }
+        if position < Filter::ALL.len() {
+            self.select_filter(Filter::ALL[position]);
+        } else if let Some(category_id) = self
+            .categories
+            .get(position - Filter::ALL.len())
+            .map(|category| category.id)
+        {
+            self.select_category(category_id);
+        }
+    }
+
+    pub fn set_categories(&mut self, categories: Vec<ClipCategory>, links: Vec<(i64, i64)>) {
+        self.categories = categories;
+        self.category_items.clear();
+        for (category_id, item_id) in links {
+            self.category_items
+                .entry(category_id)
+                .or_default()
+                .push(item_id);
+        }
     }
 
     pub fn set_query(&mut self, query: impl Into<String>) {
@@ -318,6 +361,7 @@ impl PasteState {
         self.selected = 0;
         self.query.clear();
         self.filter = Filter::All;
+        self.active_category = None;
         self.has_more = false;
     }
 
@@ -483,14 +527,20 @@ mod tests {
     }
 
     #[test]
-    fn filter_cycle_wraps_in_both_directions() {
-        let mut filter = Filter::All;
+    fn category_cycle_wraps_in_both_directions() {
+        let mut s = PasteState::default();
+        let mut seen = Vec::new();
         for _ in 0..Filter::ALL.len() {
-            let next = filter.next();
-            assert_eq!(next.previous(), filter);
-            filter = next;
+            seen.push(s.filter);
+            s.cycle_category(true);
         }
-        assert_eq!(filter, Filter::All);
+        assert_eq!(seen, Filter::ALL);
+        assert_eq!(s.filter, Filter::All);
+
+        s.cycle_category(false);
+        assert_eq!(s.filter, Filter::Pinned);
+        s.cycle_category(true);
+        assert_eq!(s.filter, Filter::All);
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! 剪贴板窗口的布局编排。这里只决定「放什么、放哪里」，
 //! 不包含卡片/搜索框/空状态的具体样式，那些在 `components/` 里。
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use gpui_kit::component::animation::cubic_bezier;
@@ -12,20 +14,30 @@ use gpui_kit::{
 use super::PasteRoot;
 use super::actions::{self, NextCategory, PreviousCategory};
 use super::components::clip_card::{self, CardModel};
-use super::components::{empty_state, footer, header, toast};
-use super::layout::{
-    CARD_GAP, COMPACT_BELOW_WIDTH, CONTENT_HEIGHT, CONTENT_PADDING_X, CONTENT_PADDING_Y,
-    PANEL_RADIUS,
-};
+use super::components::{empty_state, header, toast};
+use super::layout::{CARD_GAP, CONTENT_PADDING_X, PANEL_RADIUS};
 use super::model::{ClipKind, Filter, PasteState, current_time_ms, format_age, kind_of};
+use crate::store::ClipCategory;
 use crate::ui::theme::*;
 
 struct ViewSnapshot {
     query: String,
     filter: Filter,
+    categories: Vec<ClipCategory>,
+    active_category: Option<i64>,
     total_items: usize,
-    position: Option<usize>,
     cards: Vec<CardModel>,
+}
+
+fn content_animation_key(snap: &ViewSnapshot) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    snap.filter.label().hash(&mut hasher);
+    snap.active_category.hash(&mut hasher);
+    snap.query.hash(&mut hasher);
+    for card in &snap.cards {
+        card.id.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 fn snapshot(root: &PasteRoot) -> ViewSnapshot {
@@ -75,8 +87,9 @@ fn snapshot(root: &PasteRoot) -> ViewSnapshot {
     ViewSnapshot {
         query: paste.query.clone(),
         filter: paste.filter,
+        categories: paste.categories.clone(),
+        active_category: paste.active_category,
         total_items: paste.items.len(),
-        position: (!visible.is_empty()).then_some(paste.selected + 1),
         cards,
     }
 }
@@ -88,7 +101,6 @@ pub fn render(
     cx: &mut Context<PasteRoot>,
 ) -> impl IntoElement {
     let snap = snapshot(root);
-    let compact = window.viewport_size().width < px(COMPACT_BELOW_WIDTH);
 
     let header = header::render(
         root,
@@ -97,13 +109,16 @@ pub fn render(
         header::HeaderProps {
             filter: snap.filter,
             query: &snap.query,
+            categories: &snap.categories,
+            active_category: snap.active_category,
         },
     );
 
     let content = if snap.cards.is_empty() {
         div()
             .w_full()
-            .h(px(CONTENT_HEIGHT))
+            .flex_1()
+            .min_h(px(0.))
             .flex_shrink_0()
             .flex()
             .flex_col()
@@ -133,17 +148,24 @@ pub fn render(
 
         div()
             .w_full()
-            .h(px(CONTENT_HEIGHT))
+            .flex_1()
+            .min_h(px(0.))
             .flex_shrink_0()
             .flex()
             .flex_row()
             .items_center()
             .px(px(CONTENT_PADDING_X))
-            .py(px(CONTENT_PADDING_Y))
             .child(rail)
     };
 
-    let footer = footer::render(snap.position.is_some(), compact);
+    let content = content.with_animation(
+        gpui_kit::SharedString::from(format!(
+            "clipboard-content-{}",
+            content_animation_key(&snap)
+        )),
+        Animation::new(Duration::from_millis(160)).with_easing(cubic_bezier(0.22, 1.0, 0.36, 1.0)),
+        |element, delta| element.opacity(delta).relative().top(px(5. * (1. - delta))),
+    );
 
     let mut panel = div()
         .relative()
@@ -156,8 +178,7 @@ pub fn render(
         .border_color(rgba(PANEL_BORDER))
         .bg(rgba(PANEL))
         .child(header)
-        .child(content)
-        .child(footer);
+        .child(content);
 
     if let Some(current) = &root.toast {
         panel = panel.child(toast::render(current));
@@ -183,7 +204,7 @@ pub fn render(
         .capture_key_down(cx.listener(actions::handle_key_down))
         .with_animation(
             "clipboard-panel-in",
-            Animation::new(Duration::from_millis(190))
+            Animation::new(Duration::from_millis(220))
                 .with_easing(cubic_bezier(0.16, 1.0, 0.3, 1.0)),
             move |element, delta| {
                 element

@@ -11,40 +11,6 @@ pub fn icon(name: IconName, size: f32) -> Icon {
     Icon::new(name).with_size(px(size))
 }
 
-/// 小巧的键帽，用于卡片编号和底部快捷键提示。
-pub fn keycap(label: impl Into<SharedString>) -> Div {
-    div()
-        .h(px(18.))
-        .min_w(px(18.))
-        .px(px(4.))
-        .rounded(px(4.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(rgba(KEYCAP_BG))
-        .border_1()
-        .border_color(rgba(KEYCAP_BORDER))
-        .text_color(rgba(TEXT_SECONDARY))
-        .text_size(px(10.))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(px(11.))
-        .child(label.into())
-}
-
-/// 一组按键 + 动作文案，例如 `[Enter] 复制`。
-pub fn shortcut(keys: &[&str], label: &'static str) -> Div {
-    let mut row = div().flex().items_center().gap(px(3.));
-    for key in keys {
-        row = row.child(keycap(*key));
-    }
-    row.child(
-        div()
-            .text_size(px(10.5))
-            .text_color(rgba(TEXT_MUTED))
-            .child(label),
-    )
-}
-
 pub fn secondary_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
