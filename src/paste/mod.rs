@@ -7,6 +7,7 @@ pub mod actions;
 mod components;
 pub mod layout;
 pub mod model;
+pub mod settings;
 pub mod thumbs;
 pub mod view;
 
@@ -14,8 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FocusHandle, IntoElement, Render, ScrollHandle,
-    SharedString, Subscription, Window,
+    AnyWindowHandle, App, AppContext as _, Context, Entity, FocusHandle, IntoElement, Render,
+    ScrollHandle, SharedString, Subscription, Window,
 };
 
 use crate::overlay::Overlay;
@@ -42,12 +43,16 @@ pub struct PasteRoot {
     pub overlay: Arc<Mutex<Overlay>>,
     pub store: Arc<Mutex<Store>>,
     pub search: Entity<InputState>,
+    pub category_input: Entity<InputState>,
+    pub draft_category_id: Option<i64>,
+    pub window_handle: AnyWindowHandle,
     pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
     pub scroll: ScrollHandle,
     pub focus_handle: FocusHandle,
     pub toast: Option<Toast>,
     toast_epoch: u64,
     _search_subscription: Subscription,
+    _category_subscription: Subscription,
 }
 
 impl PasteRoot {
@@ -101,6 +106,8 @@ pub fn create_root(
 ) -> Entity<PasteRoot> {
     let store = overlay.lock().unwrap().store.clone();
     let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索剪贴板…"));
+    let category_input = cx.new(|cx| InputState::new(window, cx).placeholder("分类名称"));
+    let window_handle = window.window_handle();
     let enigo = Arc::new(Mutex::new(
         enigo::Enigo::new(&enigo::Settings::default()).ok(),
     ));
@@ -109,6 +116,7 @@ pub fn create_root(
     let overlay_for_new = overlay.clone();
     let store_for_new = store.clone();
     let search_for_new = search.clone();
+    let category_input_for_new = category_input.clone();
     let enigo_for_new = enigo.clone();
     let scroll_for_new = scroll.clone();
     let entity = cx.new(move |cx| {
@@ -141,16 +149,43 @@ pub fn create_root(
                 }
             },
         );
+        let category_subscription = cx.subscribe(
+            &category_input_for_new,
+            move |this: &mut PasteRoot, state: Entity<InputState>, event: &InputEvent, cx| {
+                match event {
+                    InputEvent::Change if this.draft_category_id.is_some() => cx.notify(),
+                    InputEvent::PressEnter { .. } | InputEvent::Blur
+                        if this.draft_category_id.is_some() =>
+                    {
+                        let name = state.read(cx).value().to_string();
+                        let was_enter = matches!(event, InputEvent::PressEnter { .. });
+                        actions::commit_category_rename(this, &name, cx);
+                        if was_enter {
+                            let window_handle = this.window_handle;
+                            let focus_handle = this.focus_handle.clone();
+                            let _ = cx.update_window(window_handle, move |_, window, app| {
+                                window.focus(&focus_handle, app);
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            },
+        );
         PasteRoot {
             overlay: overlay_for_new,
             store: store_for_new,
             search: search_for_new,
+            category_input: category_input_for_new,
+            draft_category_id: None,
+            window_handle,
             enigo: enigo_for_new,
             scroll: scroll_for_new,
             focus_handle: cx.focus_handle(),
             toast: None,
             toast_epoch: 0,
             _search_subscription: subscription,
+            _category_subscription: category_subscription,
         }
     });
 

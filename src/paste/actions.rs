@@ -64,6 +64,10 @@ pub fn handle_key_down(
     let command = mods.control || mods.platform;
     let navigation_mods = mods.control || mods.alt || mods.platform || mods.function;
     let search_focused = root.search.focus_handle(cx).is_focused(window);
+    // 分类改名输入框聚焦时，把按键完整交给输入控件（含回车提交和光标移动）。
+    if root.category_input.focus_handle(cx).is_focused(window) {
+        return;
+    }
 
     // 初始状态焦点在面板根节点上，直接输入任意可见字符会展开搜索框并开始搜索。
     if !search_focused
@@ -267,18 +271,22 @@ pub fn select_category(root: &mut PasteRoot, category_id: i64, cx: &mut Context<
     cx.notify();
 }
 
-/// 顶部加号：把当前搜索词（没有搜索词则用「新分类」）作为名称，
-/// 新建分类并把当前可见的剪贴板条目收进去，然后自动切换到新分类。
+/// 右上角省略号：请求主线程打开/激活设置窗口。
+pub fn open_settings(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
+    root.overlay.lock().unwrap().settings_requested = true;
+    cx.notify();
+}
+
+/// 顶部加号：新建一个分类并把当前可见条目收进去，同时在分类行直接显示改名输入框。
+/// 输入框按回车或失焦时由 `commit_category_rename` 落库。
 pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
-    let (base_name, item_ids, existing_names) = {
+    if root.draft_category_id.is_some() {
+        let pending_name = root.category_input.read(cx).value().to_string();
+        commit_category_rename(root, &pending_name, cx);
+    }
+    let (item_ids, existing_names) = {
         let shared = root.overlay.lock().unwrap();
         let paste = &shared.paste;
-        let query = paste.query.split_whitespace().collect::<Vec<_>>().join(" ");
-        let base_name: String = if query.is_empty() {
-            "新分类".to_string()
-        } else {
-            query.chars().take(16).collect()
-        };
         let item_ids = paste
             .visible()
             .into_iter()
@@ -289,14 +297,14 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
             .iter()
             .map(|category| category.name.clone())
             .collect::<Vec<_>>();
-        (base_name, item_ids, existing_names)
+        (item_ids, existing_names)
     };
 
-    let mut name = base_name.clone();
+    let mut name = "新分类".to_string();
     if existing_names.contains(&name) {
         let mut suffix = 2usize;
         loop {
-            let candidate = format!("{base_name} {suffix}");
+            let candidate = format!("新分类 {suffix}");
             if !existing_names.contains(&candidate) {
                 name = candidate;
                 break;
@@ -326,15 +334,82 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
     }
     root.search
         .update(cx, |state, cx| state.set_value("", window, cx));
-    window.focus(&root.focus_handle, cx);
+    root.draft_category_id = Some(category.id);
+    root.category_input.update(cx, |state, cx| {
+        state.set_value(category.name.clone(), window, cx);
+        state.select_all(window, cx);
+        state.focus(window, cx);
+    });
     root.scroll.scroll_to_item(0);
     root.clear_toast();
     cx.notify();
-    root.show_toast(
-        ToastKind::Success,
-        format!("已新增分类：{}", category.name),
-        cx,
-    );
+}
+
+/// 分类行内改名：回车或失去焦点时保存；空名回退到「新分类」，重名自动追加序号。
+pub fn commit_category_rename(root: &mut PasteRoot, raw_name: &str, cx: &mut Context<PasteRoot>) {
+    let Some(category_id) = root.draft_category_id.take() else {
+        return;
+    };
+    let raw_name = raw_name.trim();
+    let base_name: String = if raw_name.is_empty() {
+        "新分类".to_string()
+    } else {
+        raw_name.chars().take(24).collect()
+    };
+    let (current_name, existing_names) = {
+        let shared = root.overlay.lock().unwrap();
+        let current_name = shared
+            .paste
+            .categories
+            .iter()
+            .find(|category| category.id == category_id)
+            .map(|category| category.name.clone())
+            .unwrap_or_default();
+        let existing_names = shared
+            .paste
+            .categories
+            .iter()
+            .filter(|category| category.id != category_id)
+            .map(|category| category.name.clone())
+            .collect::<Vec<_>>();
+        (current_name, existing_names)
+    };
+    let mut name = base_name.clone();
+    if existing_names.contains(&name) {
+        let mut suffix = 2usize;
+        loop {
+            let candidate = format!("{base_name} {suffix}");
+            if !existing_names.contains(&candidate) {
+                name = candidate;
+                break;
+            }
+            suffix += 1;
+        }
+    }
+    if name != current_name {
+        let renamed = {
+            let store = root.store.lock().unwrap();
+            store.rename_category(category_id, &name)
+        };
+        match renamed {
+            Ok(_) => {
+                let mut shared = root.overlay.lock().unwrap();
+                if let Some(category) = shared
+                    .paste
+                    .categories
+                    .iter_mut()
+                    .find(|category| category.id == category_id)
+                {
+                    category.name = name;
+                }
+            }
+            Err(error) => {
+                root.show_toast(ToastKind::Error, format!("重命名分类失败：{error}"), cx);
+                return;
+            }
+        }
+    }
+    cx.notify();
 }
 
 pub fn clear_search(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {

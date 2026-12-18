@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Pixels, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, point, px, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Pixels, WindowBackgroundAppearance,
+    WindowBounds, WindowKind, WindowOptions, point, px, size,
 };
 
 use crate::paste::{self, PasteState};
@@ -32,6 +32,8 @@ pub fn overlay_bounds(display: Bounds<Pixels>) -> Bounds<Pixels> {
 /// 跨任务共享的快捷窗口状态（事件桥与窗口实体各持一份 Arc 克隆）。
 pub struct Overlay {
     pub window: Option<AnyWindowHandle>,
+    pub settings_window: Option<AnyWindowHandle>,
+    pub settings_requested: bool,
     /// 窗口创建中（句柄尚未记录）：期间 toggle 一律忽略，防连按热键开出孤儿窗口。
     pub opening: bool,
     pub saved_focus: Option<platform::SavedFocus>,
@@ -45,12 +47,61 @@ pub struct Overlay {
 pub fn overlay_state(store: Arc<Mutex<Store>>) -> Arc<Mutex<Overlay>> {
     Arc::new(Mutex::new(Overlay {
         window: None,
+        settings_window: None,
+        settings_requested: false,
         opening: false,
         saved_focus: None,
         store,
         paste: PasteState::default(),
         was_active: false,
     }))
+}
+
+/// 打开“设置”窗口（分类管理）。由剪贴板窗口的右上角省略号按钮设置请求标志，
+/// 事件循环在主线程里真正创建窗口。
+pub fn open_settings(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let existing = o.lock().unwrap().settings_window;
+    if let Some(handle) = existing {
+        if handle
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+        {
+            return;
+        }
+        o.lock().unwrap().settings_window = None;
+    }
+    let bounds = Bounds::centered(None, size(px(440.), px(390.)), cx);
+    let settings_for_view = o.clone();
+    let task = gpui_kit::open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(gpui_kit::TitlebarOptions {
+                title: Some("设置".into()),
+                ..Default::default()
+            }),
+            is_resizable: true,
+            window_min_size: Some(size(px(400.), px(300.))),
+            ..Default::default()
+        },
+        cx,
+        move |window, cx| {
+            cx.new(|cx| paste::settings::SettingsView::new(settings_for_view.clone(), window, cx))
+        },
+    );
+    let overlay_for_task = o.clone();
+    cx.spawn(async move |cx| match task.await {
+        Ok((handle, _)) => {
+            overlay_for_task.lock().unwrap().settings_window = Some(handle);
+            let _ = handle.update(cx, move |_, window, cx| {
+                window.on_window_should_close(cx, move |_window, _cx| {
+                    overlay_for_task.lock().unwrap().settings_window = None;
+                    true
+                });
+            });
+        }
+        Err(error) => eprintln!("打开设置窗口失败: {error:?}"),
+    })
+    .detach();
 }
 
 /// 唤出/隐藏快捷窗口。

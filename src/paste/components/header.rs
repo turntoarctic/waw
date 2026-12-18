@@ -71,6 +71,23 @@ pub fn render(
     let active_category = props.active_category;
     let search_focused = root.search.focus_handle(cx).is_focused(window);
     let search_active = search_focused || !query.is_empty();
+    let more_button = div()
+        .id("open-settings")
+        .absolute()
+        .right(px(12.))
+        .top(px(15.))
+        .size(px(28.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_color(rgba(TEXT_SECONDARY))
+        .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
+        .child(icon(IconName::Ellipsis, 18.))
+        .on_click(cx.listener(|this, _, _, cx| {
+            actions::open_settings(this, cx);
+        }));
 
     if !search_active {
         let search_button = div()
@@ -140,7 +157,34 @@ pub fn render(
             let active = active_category == Some(category_id);
             let id: gpui_kit::SharedString = format!("filter-category-{category_id}").into();
             let dot_color = category_color(category_id);
-            let button = if active {
+            let button = if root.draft_category_id == Some(category_id) {
+                div()
+                    .id(id)
+                    .h(px(34.))
+                    .px(px(8.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .bg(rgba(ACTIVE_PILL_BG))
+                    .border_1()
+                    .border_color(rgba(ACCENT))
+                    .child(div().size(px(9.)).rounded_full().bg(rgba(dot_color)))
+                    .child(
+                        div().w(px(96.)).h_full().flex().items_center().child(
+                            Input::new(&root.category_input)
+                                .appearance(false)
+                                .bordered(false)
+                                .cleanable(false)
+                                .h_full()
+                                .w_full()
+                                .px_0()
+                                .py_0()
+                                .text_size(px(12.5))
+                                .text_color(rgba(TEXT_PRIMARY)),
+                        ),
+                    )
+            } else if active {
                 div()
                     .id(id)
                     .h(px(34.))
@@ -205,12 +249,14 @@ pub fn render(
             .h(px(HEADER_HEIGHT))
             .w_full()
             .flex_shrink_0()
+            .relative()
             .flex()
             .items_center()
             .justify_center()
             .gap(px(14.))
             .child(search_button)
-            .child(tabs);
+            .child(tabs)
+            .child(more_button);
     }
 
     // ===== 搜索展开态 =====
@@ -371,10 +417,12 @@ pub fn render(
         .h(px(HEADER_HEIGHT))
         .w_full()
         .flex_shrink_0()
+        .relative()
         .flex()
         .items_center()
         .justify_center()
         .gap(px(14.))
         .child(search_box)
         .child(dots)
+        .child(more_button)
 }

@@ -18,6 +18,7 @@ mod platform;
 mod store;
 mod toolbox;
 mod ui;
+mod weather;
 
 fn main() {
     app::run();

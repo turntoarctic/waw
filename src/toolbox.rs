@@ -1,7 +1,7 @@
-//! 工具箱主窗口：手机小组件式的双列交错看板。
+//! 工具箱主窗口：原标题栏 + 手机小组件式看板。
 //!
-//! 四个功能卡片（剪贴板 / 截图 / OCR / 密码管理）外观尺寸接近，左右两列各两张，
-//! 右列下移一点形成错落布局；左上角不再放标题和图标。
+//! 五张等宽等高的小组件（剪贴板 / 截图 / 天气 / OCR / 密码管理）在 3 列网格里对齐，
+//! 左上角标题为「我的助手」；天气卡接入 Open-Meteo 的两天预报。
 //! 窗口使用自绘标题栏（拖拽 + 最小化/最大化/关闭），关闭后由托盘继续保活。
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,25 +10,34 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    WindowControlArea, div, px, rgba,
+    AppContext as _, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, WindowControlArea, div, px, rgba,
 };
 
 use crate::overlay::{self, Overlay};
 use crate::store::Store;
 use crate::ui::theme::gradient;
 use crate::ui::widgets::icon;
+use crate::weather::{self, WeatherDay, WeatherReport};
 
 const SHELL: u32 = 0xF4F1EAFF;
 const INK: u32 = 0x29251FFF;
 const INK_SOFT: u32 = 0x686055FF;
+
+#[derive(Clone)]
+enum WeatherState {
+    Loading,
+    Ready(WeatherReport),
+    Error(String),
+}
 
 pub struct Toolbox {
     store: Arc<Mutex<Store>>,
     pause: Arc<AtomicBool>,
     overlay: Arc<Mutex<Overlay>>,
     clipboard_settings_open: bool,
+    weather: WeatherState,
     notice: Option<&'static str>,
     notice_epoch: u64,
 }
@@ -44,6 +53,7 @@ impl Toolbox {
             pause,
             overlay,
             clipboard_settings_open: false,
+            weather: WeatherState::Loading,
             notice: None,
             notice_epoch: 0,
         }
@@ -51,6 +61,26 @@ impl Toolbox {
 
     fn monitoring(&self) -> bool {
         !self.pause.load(Ordering::Relaxed)
+    }
+
+    pub fn refresh_weather(&mut self, cx: &mut Context<Self>) {
+        self.weather = WeatherState::Loading;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async { weather::fetch_beijing() })
+                .await;
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    this.weather = match result {
+                        Ok(report) => WeatherState::Ready(report),
+                        Err(error) => WeatherState::Error(error),
+                    };
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     fn show_notice(&mut self, text: &'static str, cx: &mut Context<Self>) {
@@ -306,6 +336,185 @@ fn dev_widget(spec: DevWidgetSpec, cx: &mut Context<Toolbox>) -> Div {
         )
 }
 
+fn weather_icon(code: u32) -> IconName {
+    match code {
+        0 => IconName::Sun,
+        1..=3 => IconName::CloudSun,
+        45 | 48 => IconName::CloudFog,
+        51..=57 => IconName::CloudDrizzle,
+        61..=67 | 80..=82 => IconName::CloudRain,
+        71..=77 | 85 | 86 => IconName::CloudSnow,
+        95..=99 => IconName::CloudLightning,
+        _ => IconName::Cloud,
+    }
+}
+
+fn weather_day(day: &WeatherDay, accent: u32) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(1.))
+        .child(
+            div()
+                .text_size(px(9.5))
+                .text_color(rgba(INK_SOFT))
+                .child(day.label),
+        )
+        .child(icon(weather_icon(day.code), 22.).text_color(rgba(accent)))
+        .child(
+            div()
+                .text_size(px(11.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgba(INK))
+                .child(format!(
+                    "{}° / {}°",
+                    day.max.round() as i32,
+                    day.min.round() as i32
+                )),
+        )
+        .child(
+            div()
+                .text_size(px(9.))
+                .text_color(rgba(INK_SOFT))
+                .child(day.date.clone()),
+        )
+}
+
+fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
+    let accent = 0x2469A8;
+    let subtitle = match weather {
+        WeatherState::Ready(report) => format!("{} · 两天预报", report.city),
+        _ => "北京 · 两天预报".to_string(),
+    };
+    let body = match weather {
+        WeatherState::Loading => div()
+            .h(px(58.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .text_size(px(11.))
+            .text_color(rgba(INK_SOFT))
+            .child(icon(IconName::LoaderCircle, 15.).text_color(rgba(accent)))
+            .child("正在获取天气…"),
+        WeatherState::Error(error) => div()
+            .h(px(58.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(2.))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgba(INK))
+                    .child("天气获取失败"),
+            )
+            .child(
+                div()
+                    .text_size(px(9.5))
+                    .text_color(rgba(INK_SOFT))
+                    .truncate()
+                    .child(format!("点击刷新重试 · {error}")),
+            ),
+        WeatherState::Ready(report) => div()
+            .h(px(58.))
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(weather_day(&report.days[0], accent))
+            .child(div().w(px(1.)).h(px(42.)).bg(rgba(0x2469A829)))
+            .child(weather_day(&report.days[1], accent)),
+    };
+
+    let refresh = soft_button("weather-refresh".into(), "刷新", true)
+        .on_click(cx.listener(|this, _ev, _window, cx| this.refresh_weather(cx)));
+    let settings = soft_button("weather-settings".into(), "设置", false).on_click(cx.listener(
+        |this, _ev, _window, cx| this.show_notice("天气数据来自 Open-Meteo · 当前城市：北京", cx),
+    ));
+
+    div()
+        .w_full()
+        .min_w(px(0.))
+        .min_h(px(0.))
+        .rounded(px(20.))
+        .bg(gradient(145., 0xD9ECFFFF, 0xBFD9FFFF))
+        .border_1()
+        .border_color(rgba(0xFFFFFF99))
+        .p(px(10.))
+        .flex()
+        .flex_col()
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .child(
+                            div()
+                                .size(px(30.))
+                                .rounded(px(9.))
+                                .bg(rgba(0xFFFFFF99))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_color(rgba(accent))
+                                .child(icon(IconName::CloudSun, 16.)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(0.))
+                                .child(
+                                    div()
+                                        .text_size(px(14.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgba(INK))
+                                        .child("天气"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(rgba(INK_SOFT))
+                                        .child(subtitle),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .h(px(20.))
+                        .px(px(7.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .bg(rgba(0xFFFFFF80))
+                        .text_size(px(8.5))
+                        .text_color(rgba(0x4B6786FF))
+                        .child("Open-Meteo"),
+                ),
+        )
+        .child(body)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(refresh)
+                .child(settings),
+        )
+}
+
 impl Render for Toolbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let monitoring = self.monitoring();
@@ -327,8 +536,15 @@ impl Render for Toolbox {
             .h_full()
             .flex()
             .items_center()
-            .justify_center()
-            .window_control_area(WindowControlArea::Drag);
+            .gap(px(10.))
+            .window_control_area(WindowControlArea::Drag)
+            .child(
+                div()
+                    .text_size(px(14.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(INK))
+                    .child("我的助手"),
+            );
         if let Some(notice) = self.notice {
             drag_area = drag_area.child(
                 div()
@@ -339,7 +555,7 @@ impl Render for Toolbox {
         }
 
         let header = div()
-            .h(px(24.))
+            .h(px(28.))
             .w_full()
             .flex_shrink_0()
             .flex()
@@ -591,41 +807,42 @@ impl Render for Toolbox {
             },
             cx,
         );
+        let weather_card = weather_card(&self.weather, cx);
 
-        let board_inner_height = (window.viewport_size().height.as_f32() - 24. - 10.).max(0.);
-        // 四张卡片同一高度：2 行 × 相同行高，彻底对齐，不再做列偏移。
-        let card_height = ((board_inner_height - 10.) / 2.).clamp(130., 170.);
+        let viewport = window.viewport_size();
+        let board_inner_height = (viewport.height.as_f32() - 28. - 10.).max(0.);
+        let board_width = viewport.width.as_f32().min(820.);
+        let card_width = ((board_width - 20. - 20.) / 3.).max(180.);
+        // 五张卡片同一宽度、同一高度；3 列 × 2 行对齐，右下角留空。
+        let card_height = ((board_inner_height - 10.) / 2.).clamp(140., 170.);
 
-        let left_column = div()
-            .flex_1()
-            .min_w(px(0.))
-            .min_h(px(0.))
+        let row_one = div()
+            .w_full()
             .flex()
-            .flex_col()
             .gap(px(10.))
-            .child(clipboard_card.h(px(card_height)))
-            .child(password.h(px(card_height)));
-        let right_column = div()
-            .flex_1()
-            .min_w(px(0.))
-            .min_h(px(0.))
+            .child(clipboard_card.w(px(card_width)).h(px(card_height)))
+            .child(screenshot.w(px(card_width)).h(px(card_height)))
+            .child(weather_card.w(px(card_width)).h(px(card_height)));
+        let row_two = div()
+            .w_full()
             .flex()
-            .flex_col()
             .gap(px(10.))
-            .child(screenshot.h(px(card_height)))
-            .child(ocr.h(px(card_height)));
+            .child(ocr.w(px(card_width)).h(px(card_height)))
+            .child(password.w(px(card_width)).h(px(card_height)))
+            .child(div().w(px(card_width)).h(px(card_height)).flex_shrink_0());
 
         let board = div()
             .w_full()
-            .max_w(px(720.))
+            .max_w(px(820.))
             .flex_1()
             .min_h(px(0.))
             .flex()
+            .flex_col()
             .gap(px(10.))
             .px(px(10.))
             .pb(px(10.))
-            .child(left_column)
-            .child(right_column);
+            .child(row_one)
+            .child(row_two);
 
         div()
             .size_full()

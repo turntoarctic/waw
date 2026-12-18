@@ -199,6 +199,22 @@ impl Store {
             name: name.to_string(),
         })
     }
+
+    pub fn rename_category(&self, id: i64, name: &str) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE categories SET name = ?1 WHERE id = ?2",
+            rusqlite::params![name, id],
+        )? > 0)
+    }
+
+    pub fn delete_category(&self, id: i64) -> rusqlite::Result<bool> {
+        self.conn
+            .execute("DELETE FROM item_categories WHERE category_id = ?1", [id])?;
+        Ok(self
+            .conn
+            .execute("DELETE FROM categories WHERE id = ?1", [id])?
+            > 0)
+    }
 }
 
 fn row_to_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<ClipItem> {
@@ -367,5 +383,10 @@ mod tests {
             reopened.category_items().unwrap(),
             vec![(category.id, item_id)]
         );
+        assert!(reopened.rename_category(category.id, "工作二").unwrap());
+        assert_eq!(reopened.categories().unwrap()[0].name, "工作二");
+        assert!(reopened.delete_category(category.id).unwrap());
+        assert!(reopened.categories().unwrap().is_empty());
+        assert!(reopened.category_items().unwrap().is_empty());
     }
 }

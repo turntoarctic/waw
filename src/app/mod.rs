@@ -47,18 +47,21 @@ fn open_toolbox_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
-                size(px(520.), px(360.)),
+                size(px(760.), px(380.)),
                 cx,
             ))),
             titlebar: None, // 自定义头部负责拖拽与最小化/最大化/关闭按钮
             is_resizable: true,
             is_minimizable: true,
-            window_min_size: Some(size(px(480.), px(340.))),
+            window_min_size: Some(size(px(720.), px(340.))),
             ..Default::default()
         },
         cx,
         move |_, cx| {
-            cx.new(|_| Toolbox::new(store_for_window, pause_for_window, overlay_for_window))
+            let view =
+                cx.new(|_| Toolbox::new(store_for_window, pause_for_window, overlay_for_window));
+            view.update(cx, |this, cx| this.refresh_weather(cx));
+            view
         },
     );
 
@@ -197,6 +200,17 @@ pub fn run() {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(100))
                         .await;
+
+                    // 剪贴板窗口右上角省略号 → 由主线程创建/激活设置窗口。
+                    let settings_requested = {
+                        let mut shared = overlay_for_events.lock().unwrap();
+                        let requested = shared.settings_requested;
+                        shared.settings_requested = false;
+                        requested
+                    };
+                    if settings_requested {
+                        cx.update(|cx| overlay::open_settings(&overlay_for_events, cx));
+                    }
 
                     // 全局热键：Alt+V 切换剪贴板面板
                     while let Ok(event) = global_hotkey::GlobalHotKeyEvent::receiver().try_recv() {
