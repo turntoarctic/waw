@@ -643,8 +643,8 @@ impl Render for Toolbox {
             .flex()
             .flex_col()
             .overflow_hidden()
-            // 外窗圆角 = 卡片 20px + 四周 12px 间距，和角上的卡片同心。
-            .rounded(px(32.))
+            // 窗口外轮廓统一 16px 圆角。
+            .rounded(px(16.))
             .bg(rgba(SHELL))
             .text_color(rgba(INK))
             .child(header)

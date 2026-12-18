@@ -98,7 +98,7 @@ pub fn render(
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .rounded(px(18.))
+                .rounded(px(16.))
                 .overflow_hidden()
                 .bg(rgba(CARD_BODY))
                 .border_1()

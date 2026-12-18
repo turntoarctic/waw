@@ -120,7 +120,7 @@ fn setting_row(title: &'static str, subtitle: &'static str, control: impl IntoEl
 
 impl SettingsPopover {
     pub fn new(overlay: Arc<Mutex<Overlay>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        crate::window_shape::apply_rounded(window, 22.);
+        crate::window_shape::apply_rounded(window, 16.);
         let rename_input = cx.new(|cx| InputState::new(window, cx).placeholder("分类名称"));
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
@@ -516,8 +516,8 @@ impl Render for SettingsPopover {
 
         let popup = div()
             .size_full()
-            // 分类行圆角 9px + 内容水平内边距 12px，外层窗口与行卡片同心。
-            .rounded(px(22.))
+            // 窗口外轮廓统一 16px 圆角。
+            .rounded(px(16.))
             .overflow_hidden()
             .flex()
             .flex_col()

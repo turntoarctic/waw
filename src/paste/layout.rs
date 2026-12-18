@@ -5,8 +5,8 @@ pub const PANEL_WIDTH_RATIO: f32 = 0.98;
 pub const PANEL_MIN_WIDTH: f32 = 860.;
 pub const PANEL_SIDE_MARGIN: f32 = 16.;
 pub const PANEL_BOTTOM_MARGIN: f32 = 10.;
-/// 剪贴板外窗保持比内容卡片更克制的圆角，避免大面积圆角显得过于夸张。
-pub const PANEL_RADIUS: f32 = 24.;
+/// 剪贴板外窗与其它窗口统一使用 16px 圆角。
+pub const PANEL_RADIUS: f32 = 16.;
 
 pub const CONTENT_PADDING_X: f32 = 16.;
 pub const CONTENT_TOP_PADDING: f32 = 8.;

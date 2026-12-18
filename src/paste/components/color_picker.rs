@@ -83,7 +83,7 @@ pub fn render<T: 'static>(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .rounded(px(12.))
+        .rounded(px(16.))
         .bg(rgba(CARD_BODY))
         .border_1()
         .border_color(rgba(BORDER_STRONG))

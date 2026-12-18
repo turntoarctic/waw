@@ -82,7 +82,7 @@ fn open_toolbox_window(
                     .store(false, std::sync::atomic::Ordering::Release);
                 *host_for_task.window.lock().unwrap() = Some(handle);
                 let _ = handle.update(cx, |_, window, _| {
-                    crate::window_shape::apply_rounded(window, 32.);
+                    crate::window_shape::apply_rounded(window, 16.);
                 });
                 let host_on_close = host_for_task.clone();
                 // 关闭窗口时只清空句柄，让应用继续常驻系统托盘；

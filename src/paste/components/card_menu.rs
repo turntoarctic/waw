@@ -102,7 +102,7 @@ pub fn render(
         .top(px(y))
         .w(px(width))
         .max_h(px(max_height))
-        .rounded(px(12.))
+        .rounded(px(16.))
         .overflow_hidden()
         .flex()
         .flex_col()
