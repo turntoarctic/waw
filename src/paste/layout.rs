@@ -8,16 +8,16 @@ pub const PANEL_BOTTOM_MARGIN: f32 = 10.;
 /// 剪贴板外窗与其它窗口统一使用 16px 圆角。
 pub const PANEL_RADIUS: f32 = 16.;
 
-pub const CONTENT_PADDING_X: f32 = 16.;
-pub const CONTENT_TOP_PADDING: f32 = 8.;
-pub const CONTENT_BOTTOM_PADDING: f32 = 30.;
+pub const CONTENT_PADDING_X: f32 = 20.;
+pub const CONTENT_TOP_PADDING: f32 = 14.;
+pub const CONTENT_BOTTOM_PADDING: f32 = 32.;
 
-pub const HEADER_HEIGHT: f32 = 58.;
+pub const HEADER_HEIGHT: f32 = 50.;
 pub const CARD_WIDTH: f32 = 200.;
 pub const CARD_HEIGHT: f32 = 180.;
 pub const CARD_RADIUS: f32 = 18.;
-pub const CARD_GAP: f32 = 12.;
-/// 底栏提示已隐藏，卡片紧贴分类栏下方（只留 8px），下边距保留 toast 的空间。
+pub const CARD_GAP: f32 = 10.;
+/// 顶部栏收紧后，把空间留给卡片区更舒展的上下内边距，窗口总高度保持 276px。
 pub const PANEL_HEIGHT: f32 =
     HEADER_HEIGHT + CONTENT_TOP_PADDING + CARD_HEIGHT + CONTENT_BOTTOM_PADDING;
 

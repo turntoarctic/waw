@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::SelectableText;
 use gpui_kit::component::animation::cubic_bezier;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, BoxShadow, Context, FocusHandle, FontWeight,
@@ -124,7 +125,7 @@ impl Render for DetailWindow {
                             .text_size(px(14.))
                             .line_height(px(23.))
                             .text_color(rgba(TEXT_PRIMARY))
-                            .child(preview),
+                            .child(SelectableText::new("card-detail-text", preview)),
                     )
                     .into_any_element()
             };
