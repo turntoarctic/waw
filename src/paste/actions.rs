@@ -105,14 +105,6 @@ pub fn handle_key_down(
     if root.category_input.focus_handle(cx).is_focused(window) {
         return;
     }
-    if root.detail_item.is_some() {
-        if !ev.is_held && key == "escape" {
-            root.detail_item = None;
-            cx.notify();
-            cx.stop_propagation();
-        }
-        return;
-    }
     if root.card_menu.is_some() {
         if !ev.is_held && key == "escape" {
             root.card_menu = None;
@@ -362,7 +354,6 @@ pub fn open_card_menu(
             show_move: false,
         });
         root.menu_scroll = gpui_kit::ScrollHandle::new();
-        root.detail_item = None;
     }
     root.clear_toast();
     cx.notify();
@@ -384,15 +375,8 @@ pub fn close_card_menu(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
 
 pub fn open_card_detail(root: &mut PasteRoot, item_id: i64, cx: &mut Context<PasteRoot>) {
     root.card_menu = None;
-    root.detail_item = Some(item_id);
-    root.detail_scroll = gpui_kit::ScrollHandle::new();
+    root.overlay.lock().unwrap().detail_requested = Some(item_id);
     cx.notify();
-}
-
-pub fn close_card_detail(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
-    if root.detail_item.take().is_some() {
-        cx.notify();
-    }
 }
 
 /// 把卡片移动到分类：一个条目只属于一个自定义分类；`None` 表示移回默认「剪贴板」。

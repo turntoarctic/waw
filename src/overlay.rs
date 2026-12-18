@@ -36,6 +36,11 @@ pub struct Overlay {
     pub settings_requested: bool,
     pub settings_opening: bool,
     pub settings_active: bool,
+    /// 卡片详情使用独立窗口，不再盖在剪贴板面板内部。
+    pub detail_window: Option<AnyWindowHandle>,
+    pub detail_requested: Option<i64>,
+    pub detail_opening: bool,
+    pub detail_active: bool,
     /// 剪贴板窗口失去焦点时是否自动隐藏（可在设置 popover 中切换）。
     pub auto_close: bool,
     /// 回车复制成功后是否立刻收起剪贴板窗口（持久化在 settings 表）。
@@ -68,6 +73,10 @@ pub fn overlay_state(
         settings_requested: false,
         settings_opening: false,
         settings_active: false,
+        detail_window: None,
+        detail_requested: None,
+        detail_opening: false,
+        detail_active: false,
         auto_close: true,
         close_after_enter,
         opening: false,
@@ -193,6 +202,117 @@ pub fn close_settings_popup(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     }
 }
 
+/// 查看详情：在独立顶层窗口中打开，不再占用剪贴板面板内部空间。
+pub fn open_detail_window(o: &Arc<Mutex<Overlay>>, item_id: i64, cx: &mut App) {
+    let (existing, overlay_window, opening) = {
+        let shared = o.lock().unwrap();
+        (shared.detail_window, shared.window, shared.detail_opening)
+    };
+    if opening || overlay_window.is_none() {
+        return;
+    }
+    if let Some(handle) = existing {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
+
+    let display = cx
+        .primary_display()
+        .map(|display| display.bounds())
+        .unwrap_or_else(|| Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(1440.), px(900.)),
+        });
+    let width = 600_f32.min(display.size.width.as_f32() - 80.).max(320.);
+    let height = 400_f32.min(display.size.height.as_f32() - 80.).max(260.);
+    let x = display.origin.x.as_f32() + (display.size.width.as_f32() - width) / 2.;
+    let y = display.origin.y.as_f32() + (display.size.height.as_f32() - height) / 2.;
+    let bounds = Bounds {
+        origin: point(px(x.round()), px(y.round())),
+        size: size(px(width), px(height)),
+    };
+
+    o.lock().unwrap().detail_opening = true;
+    let overlay_for_new = o.clone();
+    let task = gpui_kit::open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            kind: if crate::app::dev::enabled("GPUI_TOOLBOX_OVERLAY_NORMAL_WINDOW") {
+                WindowKind::Normal
+            } else {
+                WindowKind::PopUp
+            },
+            window_background: WindowBackgroundAppearance::Transparent,
+            focus: true,
+            show: true,
+            titlebar: None,
+            is_movable: false,
+            is_resizable: false,
+            ..Default::default()
+        },
+        cx,
+        move |window, cx| {
+            cx.new(|cx| {
+                paste::components::detail_dialog::DetailWindow::new(
+                    overlay_for_new.clone(),
+                    item_id,
+                    window,
+                    cx,
+                )
+            })
+        },
+    );
+    let overlay_for_task = o.clone();
+    cx.spawn(async move |cx| match task.await {
+        Ok((handle, _)) => {
+            {
+                let mut shared = overlay_for_task.lock().unwrap();
+                if shared.window.is_none() {
+                    shared.detail_opening = false;
+                    drop(shared);
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                    return;
+                }
+                shared.detail_window = Some(handle);
+                shared.detail_opening = false;
+                shared.detail_active = false;
+            }
+            let overlay_for_close = overlay_for_task.clone();
+            let _ = handle.update(cx, move |_, window, cx| {
+                window.on_window_should_close(cx, move |_window, cx| {
+                    let overlay_window = {
+                        let mut shared = overlay_for_close.lock().unwrap();
+                        shared.detail_window = None;
+                        shared.detail_active = false;
+                        shared.detail_opening = false;
+                        shared.window
+                    };
+                    if let Some(handle) = overlay_window {
+                        let _ = handle.update(cx, |_, window, _| window.activate_window());
+                    }
+                    true
+                });
+            });
+        }
+        Err(error) => {
+            overlay_for_task.lock().unwrap().detail_opening = false;
+            eprintln!("打开卡片详情窗口失败: {error:?}");
+        }
+    })
+    .detach();
+}
+
+pub fn close_detail_window(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
+    let handle = {
+        let mut shared = o.lock().unwrap();
+        shared.detail_active = false;
+        shared.detail_opening = false;
+        shared.detail_window.take()
+    };
+    if let Some(handle) = handle {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
+}
+
 /// 唤出/隐藏快捷窗口。
 pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
     let is_open = o.lock().unwrap().window.is_some();
@@ -205,10 +325,20 @@ pub fn toggle(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
 
 /// 隐藏即关窗（gpui 0.3 无 Window::hide）；焦点对象随之失效，一并清除。
 pub fn close(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
-    let (handle, settings_handle) = {
+    let (handle, settings_handle, detail_handle) = {
         let mut state = o.lock().unwrap();
-        (state.window.take(), state.settings_window.take())
+        state.detail_requested = None;
+        state.detail_opening = false;
+        state.detail_active = false;
+        (
+            state.window.take(),
+            state.settings_window.take(),
+            state.detail_window.take(),
+        )
     };
+    if let Some(handle) = detail_handle {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
     if let Some(handle) = settings_handle {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
     }

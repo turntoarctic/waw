@@ -225,6 +225,13 @@ pub fn run() {
                     if settings_requested {
                         cx.update(|cx| overlay::toggle_settings_popup(&overlay_for_events, cx));
                     }
+                    let detail_requested =
+                        overlay_for_events.lock().unwrap().detail_requested.take();
+                    if let Some(item_id) = detail_requested {
+                        cx.update(|cx| {
+                            overlay::open_detail_window(&overlay_for_events, item_id, cx)
+                        });
+                    }
                     let (settings_window, settings_was_active) = {
                         let shared = overlay_for_events.lock().unwrap();
                         (shared.settings_window, shared.settings_active)
@@ -239,6 +246,23 @@ pub fn run() {
                             overlay_for_events.lock().unwrap().settings_active = true;
                         } else if settings_was_active {
                             cx.update(|cx| overlay::close_settings_popup(&overlay_for_events, cx));
+                        }
+                    }
+                    // 详情是独立窗口：它拿到焦点时暂停剪贴板失焦关闭；失去焦点就收起并回到剪贴板。
+                    let (detail_window, detail_was_active) = {
+                        let shared = overlay_for_events.lock().unwrap();
+                        (shared.detail_window, shared.detail_active)
+                    };
+                    if let Some(handle) = detail_window {
+                        let active = cx
+                            .update(|cx| {
+                                handle.update(cx, |_, window, _| window.is_window_active())
+                            })
+                            .unwrap_or(false);
+                        if active {
+                            overlay_for_events.lock().unwrap().detail_active = true;
+                        } else if detail_was_active {
+                            cx.update(|cx| overlay::close_detail_window(&overlay_for_events, cx));
                         }
                     }
 
@@ -362,11 +386,21 @@ pub fn run() {
 
                     // 快捷窗口失焦自动关闭（点击桌面/其他应用、Alt+Tab 等），可在设置 popover 中关闭。
                     let auto_close_on_blur = overlay_for_events.lock().unwrap().auto_close;
-                    let (settings_window, settings_opening) = {
+                    let (settings_window, settings_opening, detail_window, detail_opening) = {
                         let shared = overlay_for_events.lock().unwrap();
-                        (shared.settings_window, shared.settings_opening)
+                        (
+                            shared.settings_window,
+                            shared.settings_opening,
+                            shared.detail_window,
+                            shared.detail_opening,
+                        )
                     };
-                    if auto_close_on_blur && settings_window.is_none() && !settings_opening {
+                    if auto_close_on_blur
+                        && settings_window.is_none()
+                        && !settings_opening
+                        && detail_window.is_none()
+                        && !detail_opening
+                    {
                         let window = overlay_for_events.lock().unwrap().window;
                         if let Some(handle) = window {
                             let active = cx

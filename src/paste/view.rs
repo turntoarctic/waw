@@ -14,7 +14,7 @@ use gpui_kit::{
 use super::PasteRoot;
 use super::actions::{self, NextCategory, PreviousCategory};
 use super::components::clip_card::{self, CardModel};
-use super::components::{card_menu, color_picker, detail_dialog, empty_state, header, toast};
+use super::components::{card_menu, color_picker, empty_state, header, toast};
 use super::layout::{
     CARD_GAP, CONTENT_BOTTOM_PADDING, CONTENT_PADDING_X, CONTENT_TOP_PADDING, PANEL_RADIUS,
 };
@@ -199,14 +199,6 @@ pub fn render(
     let viewport = window.viewport_size();
     if root.card_menu.is_some() {
         shell = shell.child(card_menu::render(
-            root,
-            viewport.width.as_f32(),
-            viewport.height.as_f32(),
-            cx,
-        ));
-    }
-    if root.detail_item.is_some() {
-        shell = shell.child(detail_dialog::render(
             root,
             viewport.width.as_f32(),
             viewport.height.as_f32(),
