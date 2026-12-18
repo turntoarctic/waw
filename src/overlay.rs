@@ -143,7 +143,7 @@ pub fn toggle_settings_popup(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
             } else {
                 WindowKind::PopUp
             },
-            window_background: WindowBackgroundAppearance::Transparent,
+            window_background: WindowBackgroundAppearance::Blurred,
             focus: true,
             show: true,
             titlebar: None,
@@ -242,7 +242,7 @@ pub fn open_detail_window(o: &Arc<Mutex<Overlay>>, item_id: i64, cx: &mut App) {
             } else {
                 WindowKind::PopUp
             },
-            window_background: WindowBackgroundAppearance::Transparent,
+            window_background: WindowBackgroundAppearance::Blurred,
             focus: true,
             show: true,
             titlebar: None,
@@ -392,7 +392,7 @@ pub fn open(o: &Arc<Mutex<Overlay>>, cx: &mut App) {
             } else {
                 WindowKind::PopUp
             },
-            window_background: WindowBackgroundAppearance::Transparent,
+            window_background: WindowBackgroundAppearance::Blurred,
             focus: true,
             show: true,
             titlebar: None,
