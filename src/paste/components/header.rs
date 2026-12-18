@@ -76,7 +76,7 @@ pub fn render(
         .absolute()
         .right(px(12.))
         .top(px(15.))
-        .size(px(28.))
+        .size(px(26.))
         .rounded_full()
         .flex()
         .items_center()
@@ -85,8 +85,8 @@ pub fn render(
         .text_color(rgba(TEXT_SECONDARY))
         .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
         .child(icon(IconName::Ellipsis, 18.))
-        .on_click(cx.listener(|this, _, _, cx| {
-            actions::open_settings(this, cx);
+        .on_click(cx.listener(|this, _, window, cx| {
+            actions::toggle_settings(this, window, cx);
         }));
 
     if !search_active {
@@ -112,7 +112,7 @@ pub fn render(
             let button = if active {
                 div()
                     .id(id)
-                    .h(px(34.))
+                    .h(px(30.))
                     .px(px(10.))
                     .rounded_full()
                     .flex()
@@ -132,7 +132,7 @@ pub fn render(
             } else {
                 div()
                     .id(id)
-                    .h(px(34.))
+                    .h(px(30.))
                     .px(px(6.))
                     .rounded_full()
                     .flex()
@@ -160,7 +160,7 @@ pub fn render(
             let button = if root.draft_category_id == Some(category_id) {
                 div()
                     .id(id)
-                    .h(px(34.))
+                    .h(px(30.))
                     .px(px(8.))
                     .rounded_full()
                     .flex()
@@ -187,7 +187,7 @@ pub fn render(
             } else if active {
                 div()
                     .id(id)
-                    .h(px(34.))
+                    .h(px(30.))
                     .px(px(10.))
                     .rounded_full()
                     .flex()
@@ -207,7 +207,7 @@ pub fn render(
             } else {
                 div()
                     .id(id)
-                    .h(px(34.))
+                    .h(px(30.))
                     .px(px(6.))
                     .rounded_full()
                     .flex()
@@ -230,7 +230,7 @@ pub fn render(
         tabs = tabs.child(
             div()
                 .id("add-category")
-                .size(px(28.))
+                .size(px(26.))
                 .rounded_full()
                 .flex()
                 .items_center()
@@ -345,7 +345,7 @@ pub fn render(
         };
         let button = div()
             .id(id)
-            .size(px(28.))
+            .size(px(26.))
             .rounded_full()
             .flex()
             .items_center()
@@ -371,7 +371,7 @@ pub fn render(
         dots = dots.child(
             div()
                 .id(id)
-                .size(px(28.))
+                .size(px(26.))
                 .rounded_full()
                 .flex()
                 .items_center()
@@ -398,7 +398,7 @@ pub fn render(
     dots = dots.child(
         div()
             .id("add-category-search")
-            .size(px(28.))
+            .size(px(26.))
             .rounded_full()
             .flex()
             .items_center()

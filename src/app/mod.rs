@@ -5,7 +5,7 @@ pub(crate) mod dev;
 mod tray;
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gpui_kit::component::{Theme, ThemeMode};
@@ -134,7 +134,8 @@ pub fn run() {
         Store::open(&data_dir.join("toolbox.db")).expect("open toolbox database"),
     ));
     let pause = Arc::new(AtomicBool::new(false));
-    let overlay = overlay::overlay_state(store.clone());
+    let overlay = overlay::overlay_state(store.clone(), pause.clone());
+    overlay.lock().unwrap().auto_close = !dev::enabled("GPUI_TOOLBOX_DISABLE_AUTO_CLOSE");
 
     gpui_kit::application()
         // 使用完整 Lucide 图标集：面板需要 Clipboard、Pin、Image、Link 等图标。
@@ -193,23 +194,29 @@ pub fn run() {
             let store_for_events = store.clone();
             let pause_for_events = pause.clone();
             let overlay_for_events = overlay.clone();
-            // 仅用于自动化视觉验收：没有真实前台焦点时，不因失焦立即关闭面板。
-            let auto_close_on_blur = !dev::enabled("GPUI_TOOLBOX_DISABLE_AUTO_CLOSE");
+            let mut last_monitoring = !pause_for_events.load(Ordering::Relaxed);
             cx.spawn(async move |cx| {
                 loop {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(100))
                         .await;
 
-                    // 剪贴板窗口右上角省略号 → 由主线程创建/激活设置窗口。
-                    let settings_requested = {
-                        let mut shared = overlay_for_events.lock().unwrap();
-                        let requested = shared.settings_requested;
-                        shared.settings_requested = false;
-                        requested
-                    };
-                    if settings_requested {
-                        cx.update(|cx| overlay::open_settings(&overlay_for_events, cx));
+                    // 剪贴板设置 popover 或工具箱卡片切换监听时，让两个窗口及时同步。
+                    let monitoring_now = !pause_for_events.load(Ordering::Relaxed);
+                    if monitoring_now != last_monitoring {
+                        last_monitoring = monitoring_now;
+                        let window = *toolbox_for_events.window.lock().unwrap();
+                        if let Some(handle) = window {
+                            cx.update(|cx| {
+                                let _ = handle.update(cx, |_, window, _| window.refresh());
+                            });
+                        }
+                        let overlay_window = overlay_for_events.lock().unwrap().window;
+                        if let Some(handle) = overlay_window {
+                            cx.update(|cx| {
+                                let _ = handle.update(cx, |_, window, _| window.refresh());
+                            });
+                        }
                     }
 
                     // 全局热键：Alt+V 切换剪贴板面板
@@ -268,7 +275,8 @@ pub fn run() {
                         }
                     }
 
-                    // 快捷窗口失焦自动关闭（点击桌面/其他应用、Alt+Tab 等）
+                    // 快捷窗口失焦自动关闭（点击桌面/其他应用、Alt+Tab 等），可在设置 popover 中关闭。
+                    let auto_close_on_blur = overlay_for_events.lock().unwrap().auto_close;
                     if auto_close_on_blur {
                         let window = overlay_for_events.lock().unwrap().window;
                         if let Some(handle) = window {

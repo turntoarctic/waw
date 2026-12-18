@@ -8,14 +8,17 @@ pub const PANEL_BOTTOM_MARGIN: f32 = 10.;
 pub const PANEL_RADIUS: f32 = 24.;
 
 pub const CONTENT_PADDING_X: f32 = 16.;
+pub const CONTENT_TOP_PADDING: f32 = 8.;
+pub const CONTENT_BOTTOM_PADDING: f32 = 30.;
 
 pub const HEADER_HEIGHT: f32 = 58.;
 pub const CARD_WIDTH: f32 = 200.;
 pub const CARD_HEIGHT: f32 = 180.;
 pub const CARD_RADIUS: f32 = 18.;
 pub const CARD_GAP: f32 = 12.;
-/// 底栏提示已隐藏；保留原窗口高度，内容区自动占用剩余高度并居中卡片。
-pub const PANEL_HEIGHT: f32 = 300.;
+/// 底栏提示已隐藏，卡片紧贴分类栏下方（只留 8px），下边距保留 toast 的空间。
+pub const PANEL_HEIGHT: f32 =
+    HEADER_HEIGHT + CONTENT_TOP_PADDING + CARD_HEIGHT + CONTENT_BOTTOM_PADDING;
 
 pub const PAGE_SIZE: usize = 100;
 

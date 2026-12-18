@@ -14,8 +14,10 @@ use gpui_kit::{
 use super::PasteRoot;
 use super::actions::{self, NextCategory, PreviousCategory};
 use super::components::clip_card::{self, CardModel};
-use super::components::{empty_state, header, toast};
-use super::layout::{CARD_GAP, CONTENT_PADDING_X, PANEL_RADIUS};
+use super::components::{empty_state, header, settings_popover, toast};
+use super::layout::{
+    CARD_GAP, CONTENT_BOTTOM_PADDING, CONTENT_PADDING_X, CONTENT_TOP_PADDING, PANEL_RADIUS,
+};
 use super::model::{ClipKind, Filter, PasteState, current_time_ms, format_age, kind_of};
 use crate::store::ClipCategory;
 use crate::ui::theme::*;
@@ -138,7 +140,7 @@ pub fn render(
             .flex_1()
             .flex()
             .flex_row()
-            .items_center()
+            .items_start()
             .gap(px(CARD_GAP))
             .overflow_x_scroll()
             .track_scroll(&root.scroll);
@@ -153,8 +155,10 @@ pub fn render(
             .flex_shrink_0()
             .flex()
             .flex_row()
-            .items_center()
+            .items_start()
             .px(px(CONTENT_PADDING_X))
+            .pt(px(CONTENT_TOP_PADDING))
+            .pb(px(CONTENT_BOTTOM_PADDING))
             .child(rail)
     };
 
@@ -182,6 +186,11 @@ pub fn render(
 
     if let Some(current) = &root.toast {
         panel = panel.child(toast::render(current));
+    }
+
+    if root.settings_open {
+        let popover = settings_popover::render(root, cx);
+        panel = panel.child(popover);
     }
 
     div()
