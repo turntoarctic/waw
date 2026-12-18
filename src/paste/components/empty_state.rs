@@ -32,24 +32,30 @@ pub fn render(
             "没有找到匹配内容",
             "换个关键词，或清除当前的搜索条件再试试。".to_string(),
         )
-    } else if filter != Filter::All || active_category.is_some() {
+    } else if active_category.is_some() {
         (
             IconName::Inbox,
             "这个分类还是空的",
             "把剪贴板卡片拖到分类名称上，或右键卡片选择「移动」把它放进来。".to_string(),
         )
+    } else if filter != Filter::All {
+        (
+            IconName::Inbox,
+            "当前筛选没有内容",
+            "切换到全部类型，或复制新的内容后再回来看看。".to_string(),
+        )
     } else {
         (
             IconName::Inbox,
-            "暂时没有可展示的内容",
-            "复制新的内容后再回来看看。".to_string(),
+            "剪贴板里没有未分类内容",
+            "卡片都归类了，切换到自定义分类查看；也可以把卡片拖回剪贴板。".to_string(),
         )
     };
 
     let action = if !query.trim().is_empty() {
         Some(("empty-clear-search", "清除搜索", None))
     } else if (filter != Filter::All || active_category.is_some()) && total_items > 0 {
-        Some(("empty-show-all", "查看全部", Some(Filter::All)))
+        Some(("empty-show-all", "查看剪贴板", Some(Filter::All)))
     } else {
         None
     };

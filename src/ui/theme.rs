@@ -47,8 +47,15 @@ pub const DOT_PINNED: u32 = 0x1B97F3FF;
 pub const DOT_ALL: u32 = 0x8C7A65FF;
 
 /// 自定义分类圆点可选颜色；数据库里只存 palette index。
-pub const CATEGORY_COLORS: [u32; 6] = [
-    DOT_TEXT, DOT_LINK, DOT_IMAGE, DOT_PINNED, 0x8B5CF6FF, 0x14B8A6FF,
+pub const CATEGORY_COLORS: [u32; 12] = [
+    DOT_TEXT, DOT_LINK, DOT_IMAGE, DOT_PINNED, 0x8B5CF6FF, // 紫
+    0x14B8A6FF, // 青绿
+    0xEC4899FF, // 粉
+    0xEAB308FF, // 黄
+    0x6366F1FF, // 靛
+    0x84CC16FF, // 青柠
+    0x06B6D4FF, // 天蓝
+    0x64748BFF, // 灰蓝
 ];
 
 pub fn category_palette_color(index: u8) -> u32 {

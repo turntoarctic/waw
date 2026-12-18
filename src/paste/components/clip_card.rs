@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::{FluentBuilder as _, StyledImage as _};
 use gpui_kit::{
-    AppContext as _, BoxShadow, ClickEvent, Context, FontWeight, ImageSource,
+    AppContext as _, BoxShadow, ClickEvent, Context, Div, FontWeight, ImageSource,
     InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, img, px, rgba,
 };
@@ -14,6 +14,7 @@ use super::super::thumbs::Thumb;
 use crate::ui::theme::*;
 use crate::ui::widgets::*;
 
+#[derive(Clone)]
 pub struct CardModel {
     pub id: i64,
     pub variant: u64,
@@ -27,33 +28,19 @@ pub struct CardModel {
 }
 
 /// Payload for dragging a clipboard card onto a category name.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct CardDrag {
     pub item_id: i64,
+    pub model: CardModel,
 }
 
-struct CardDragPreview;
+struct CardDragPreview {
+    model: CardModel,
+}
 
 impl Render for CardDragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().pl(px(12.)).pt(px(8.)).child(
-            div()
-                .h(px(32.))
-                .px(px(12.))
-                .rounded(px(10.))
-                .flex()
-                .items_center()
-                .bg(rgba(0x2E2B58F2))
-                .text_color(rgba(0xFFFFFFFF))
-                .text_size(px(11.))
-                .font_weight(FontWeight::MEDIUM)
-                .shadow(vec![
-                    BoxShadow::new(px(0.), px(6.), ink(0x2B262038))
-                        .blur_radius(px(16.))
-                        .spread_radius(px(-4.)),
-                ])
-                .child("拖动到分类名称"),
-        )
+        card_visual(&self.model)
     }
 }
 
@@ -83,13 +70,11 @@ fn split_link(text: &str) -> (String, String) {
     }
 }
 
-/// 一条 Paste 风格卡片：高饱和头部 + 内容预览 + 底部来源/标题信息。
-pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElement + use<> {
+/// 一条 Paste 风格卡片的纯视觉部分；真实卡片和拖动预览共用同一份内容。
+fn card_visual(model: &CardModel) -> Div {
     let palette = kind_palette(model.kind, model.variant);
-    let id = model.id;
 
     let mut card = div()
-        .id(SharedString::from(format!("clip-card-{id}")))
         .relative()
         .w(px(CARD_WIDTH))
         .h(px(CARD_HEIGHT))
@@ -101,24 +86,7 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         .overflow_hidden()
         .border_2()
         .bg(rgba(CARD_BODY))
-        .text_color(rgba(TEXT_PRIMARY))
-        .cursor_pointer()
-        .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
-            let double_click = matches!(
-                event,
-                ClickEvent::Mouse(mouse) if mouse.down.click_count >= 2
-            );
-            actions::select_by_id(this, id, cx);
-            if double_click {
-                actions::paste_and_close(this, cx);
-            }
-        }))
-        .on_aux_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
-            actions::open_card_menu(this, id, event.position(), cx);
-        }))
-        .on_drag(CardDrag { item_id: id }, |_drag: &CardDrag, _, _, cx| {
-            cx.new(|_| CardDragPreview)
-        });
+        .text_color(rgba(TEXT_PRIMARY));
 
     if model.selected {
         // 选中态：3px 蓝色描边 + 外发光，卡片外框尺寸保持不变。
@@ -399,4 +367,33 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
     }
 
     card
+}
+
+/// 可交互的卡片：点击/双击、右键菜单，以及带完整卡片预览的拖拽。
+pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElement + use<> {
+    let id = model.id;
+    let drag = CardDrag {
+        item_id: id,
+        model: model.clone(),
+    };
+    card_visual(model)
+        .id(SharedString::from(format!("clip-card-{id}")))
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
+            let double_click = matches!(
+                event,
+                ClickEvent::Mouse(mouse) if mouse.down.click_count >= 2
+            );
+            actions::select_by_id(this, id, cx);
+            if double_click {
+                actions::paste_and_close(this, cx);
+            }
+        }))
+        .on_aux_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
+            actions::open_card_menu(this, id, event.position(), cx);
+        }))
+        .on_drag(drag, |drag: &CardDrag, _, _, cx| {
+            let model = drag.model.clone();
+            cx.new(|_| CardDragPreview { model })
+        })
 }

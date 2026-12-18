@@ -26,7 +26,9 @@ pub fn render<T: 'static>(
     let anchor_y = picker.y;
     let category_id = picker.category_id;
     let width = 224.;
-    let height = 70.;
+    let per_row = 6usize;
+    let row_count = CATEGORY_COLORS.len().div_ceil(per_row);
+    let height = 70. + row_count.saturating_sub(1) as f32 * 32.;
     let x = anchor_x.min((viewport_width - width - 8.).max(8.)).max(8.);
     let below = anchor_y + 12.;
     let y = if below + height <= viewport_height - 8. {
@@ -35,31 +37,37 @@ pub fn render<T: 'static>(
         (anchor_y - height - 10.).max(8.)
     };
 
-    let mut options = div().flex().items_center().justify_between().w_full();
-    for (index, color) in CATEGORY_COLORS.iter().enumerate() {
-        let active = selected as usize == index;
-        let on_select = on_select.clone();
-        let mut option = div()
-            .id(gpui_kit::SharedString::from(format!(
-                "{id_prefix}-{category_id}-{index}"
-            )))
-            .size(px(26.))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .flex_shrink_0()
-            .cursor_pointer()
-            .bg(rgba(*color))
-            .border_2()
-            .border_color(rgba(if active { ACCENT } else { 0x00000000 }))
-            .hover(|style| style.border_color(rgba(0xFFFFFFFF)));
-        if active {
-            option = option.child(icon(IconName::Check, 13.).text_color(rgba(0xFFFFFFFF)));
+    let mut options = div().flex().flex_col().gap(px(6.)).w_full();
+    for (row_index, colors) in CATEGORY_COLORS.chunks(per_row).enumerate() {
+        let mut row = div().flex().items_center().justify_between().w_full();
+        for (column, color) in colors.iter().enumerate() {
+            let index = row_index * per_row + column;
+            let active = selected as usize == index;
+            let on_select = on_select.clone();
+            let mut option = div()
+                .id(gpui_kit::SharedString::from(format!(
+                    "{id_prefix}-{category_id}-{index}"
+                )))
+                .size(px(26.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .cursor_pointer()
+                .bg(rgba(*color))
+                .border_2()
+                .border_color(rgba(if active { ACCENT } else { 0x00000000 }))
+                .hover(|style| style.border_color(rgba(0xFFFFFFFF)));
+            if active {
+                option = option.child(icon(IconName::Check, 13.).text_color(rgba(0xFFFFFFFF)));
+            }
+            row =
+                row.child(option.on_click(cx.listener(move |this, _ev, window, cx| {
+                    on_select(this, index as u8, window, cx)
+                })));
         }
-        options = options.child(option.on_click(
-            cx.listener(move |this, _ev, window, cx| on_select(this, index as u8, window, cx)),
-        ));
+        options = options.child(row);
     }
 
     div()

@@ -174,7 +174,7 @@ impl Default for PasteState {
 }
 
 impl PasteState {
-    /// 每次打开面板都回到「全部 + 最新在前 + 无搜索词」。
+    /// 每次打开面板都回到「剪贴板（未分类）+ 最新在前 + 无搜索词」。
     pub fn reset(&mut self, items: Vec<ClipItem>) {
         self.items = items;
         self.query.clear();
@@ -204,7 +204,21 @@ impl PasteState {
                 .filter(|&index| allowed.contains(&self.items[index].id))
                 .collect();
         }
-        filter_indices(&self.items, &self.previews, &self.query, self.filter)
+        let candidates = filter_indices(&self.items, &self.previews, &self.query, self.filter);
+        if self.categories.is_empty() {
+            return candidates;
+        }
+        // 默认的「剪贴板」分类是未分类收件箱：已拖进自定义分类的条目不再出现。
+        candidates
+            .into_iter()
+            .filter(|&index| {
+                let id = self.items[index].id;
+                !self
+                    .category_items
+                    .values()
+                    .any(|members| members.contains(&id))
+            })
+            .collect()
     }
 
     pub fn selected_abs(&self) -> Option<usize> {
@@ -572,6 +586,33 @@ mod tests {
         s.cycle_category(true);
         assert_eq!(s.active_category, None);
         assert_eq!(s.filter, Filter::All);
+    }
+
+    #[test]
+    fn moved_item_leaves_clipboard_inbox_and_enters_target_category() {
+        let mut s = state(vec![item(1, 10, "a"), item(2, 20, "b")]);
+        s.set_categories(
+            vec![ClipCategory {
+                id: 7,
+                name: "工作".into(),
+                color: 0,
+            }],
+            vec![],
+        );
+        assert_eq!(s.visible().len(), 2);
+
+        s.move_item_membership(1, Some(7));
+        assert_eq!(s.visible().len(), 1);
+        assert_eq!(s.items[s.visible()[0]].id, 2);
+
+        s.select_category(7);
+        assert_eq!(s.visible().len(), 1);
+        assert_eq!(s.items[s.visible()[0]].id, 1);
+
+        s.move_item_membership(1, None);
+        assert!(s.visible().is_empty());
+        s.select_filter(Filter::All);
+        assert_eq!(s.visible().len(), 2);
     }
 
     #[test]
