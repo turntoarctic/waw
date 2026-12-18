@@ -9,14 +9,109 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{AppContext as _, Bounds, QuitMode, WindowBounds, WindowOptions, px, size};
 
 use crate::clipboard;
-use crate::overlay;
+use crate::overlay::{self, Overlay};
 use crate::paste::actions::{NextCategory, PreviousCategory};
 use crate::store::Store;
 use crate::toolbox::Toolbox;
 use crate::ui;
+
+/// 工具箱窗口可能被关闭后由托盘重新打开，因此把“窗口句柄 + 正在创建”
+/// 作为独立于窗口实体存活的主机状态。
+#[derive(Default)]
+struct ToolboxHost {
+    window: Mutex<Option<gpui_kit::AnyWindowHandle>>,
+    opening: AtomicBool,
+}
+
+fn open_toolbox_window(
+    host: &Arc<ToolboxHost>,
+    store: Arc<Mutex<Store>>,
+    pause: Arc<AtomicBool>,
+    overlay: Arc<Mutex<Overlay>>,
+    cx: &mut gpui_kit::App,
+) {
+    if host.window.lock().unwrap().is_some()
+        || host.opening.swap(true, std::sync::atomic::Ordering::AcqRel)
+    {
+        return;
+    }
+
+    let store_for_window = store.clone();
+    let pause_for_window = pause.clone();
+    let overlay_for_window = overlay.clone();
+    let overlay_for_autostart = overlay.clone();
+    let window_task = gpui_kit::open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(860.), px(510.)),
+                cx,
+            ))),
+            titlebar: None, // 自定义头部负责拖拽与最小化/最大化/关闭按钮
+            is_resizable: true,
+            is_minimizable: true,
+            window_min_size: Some(size(px(720.), px(480.))),
+            ..Default::default()
+        },
+        cx,
+        move |_, cx| {
+            cx.new(|_| Toolbox::new(store_for_window, pause_for_window, overlay_for_window))
+        },
+    );
+
+    let host_for_task = host.clone();
+    cx.spawn(async move |cx| {
+        let result = window_task.await;
+        host_for_task
+            .opening
+            .store(false, std::sync::atomic::Ordering::Release);
+        match result {
+            Ok((handle, _)) => {
+                *host_for_task.window.lock().unwrap() = Some(handle);
+                let host_on_close = host_for_task.clone();
+                // 关闭窗口时只清空句柄，让应用继续常驻系统托盘；
+                // 托盘“打开工具箱”会通过 open_toolbox_window 重新创建窗口。
+                let _ = handle.update(cx, move |_, window, cx| {
+                    window.on_window_should_close(cx, move |_window, _cx| {
+                        *host_on_close.window.lock().unwrap() = None;
+                        true
+                    });
+                });
+                // 开发/视觉验收辅助：没有系统级热键自动化时，可用环境变量让面板
+                // 在启动后自动打开；正常运行不会设置这个变量。
+                if dev::enabled("GPUI_TOOLBOX_OPEN_PANEL") {
+                    cx.update(|cx| overlay::toggle(&overlay_for_autostart, cx));
+                }
+            }
+            Err(error) => eprintln!("打开工具箱窗口失败: {error:?}"),
+        }
+    })
+    .detach();
+}
+
+/// 托盘“打开工具箱”：窗口还在就还原并前置；已被关闭就重新创建。
+fn show_toolbox_window(
+    host: &Arc<ToolboxHost>,
+    store: Arc<Mutex<Store>>,
+    pause: Arc<AtomicBool>,
+    overlay: Arc<Mutex<Overlay>>,
+    cx: &mut gpui_kit::App,
+) {
+    let existing = *host.window.lock().unwrap();
+    if let Some(handle) = existing {
+        let still_alive = handle
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok();
+        if still_alive {
+            return;
+        }
+        *host.window.lock().unwrap() = None;
+    }
+    open_toolbox_window(host, store, pause, overlay, cx);
+}
 
 /// 数据目录默认在系统的应用数据目录下；环境变量仅用于开发/测试隔离数据，
 /// 不影响正常启动。
@@ -41,6 +136,8 @@ pub fn run() {
     gpui_kit::application()
         // 使用完整 Lucide 图标集：面板需要 Clipboard、Pin、Image、Link 等图标。
         .with_assets(gpui_kit::assets::AllAssets)
+        // 关闭工具箱窗口只是隐藏，应用继续由托盘事件循环保活；只有托盘“退出”才真正结束。
+        .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
             // 输入框自带的同键位绑定优先级同样是 Input 深度；这里在 gpui init 之后
@@ -57,47 +154,14 @@ pub fn run() {
             ui::theme::install_shared_input_accents(cx);
 
             // ===== 工具箱主窗口 =====
-            let store_for_window = store.clone();
-            let pause_for_window = pause.clone();
-            let overlay_for_window = overlay.clone();
-            let window_task = gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                        None,
-                        size(px(720.), px(480.)),
-                        cx,
-                    ))),
-                    titlebar: None, // 自定义头部负责拖拽
-                    ..Default::default()
-                },
+            let toolbox_host = Arc::new(ToolboxHost::default());
+            show_toolbox_window(
+                &toolbox_host,
+                store.clone(),
+                pause.clone(),
+                overlay.clone(),
                 cx,
-                move |_, cx| {
-                    cx.new(|_| Toolbox::new(store_for_window, pause_for_window, overlay_for_window))
-                },
             );
-
-            let toolbox_window: Arc<Mutex<Option<gpui_kit::AnyWindowHandle>>> =
-                Arc::new(Mutex::new(None));
-            let toolbox_setup = toolbox_window.clone();
-            let overlay_for_autostart = overlay.clone();
-            cx.spawn(async move |cx| {
-                if let Ok((handle, _)) = window_task.await {
-                    *toolbox_setup.lock().unwrap() = Some(handle);
-                    // 关窗 = 最小化：应用常驻，只有托盘「退出」才真正结束进程。
-                    let _ = handle.update(cx, |_, window, cx| {
-                        window.on_window_should_close(cx, |window, _cx| {
-                            window.minimize_window();
-                            false
-                        });
-                    });
-                    // 开发/视觉验收辅助：没有系统级热键自动化时，可用环境变量让面板
-                    // 在启动后自动打开；正常运行不会设置这个变量。
-                    if dev::enabled("GPUI_TOOLBOX_OPEN_PANEL") {
-                        cx.update(|cx| overlay::toggle(&overlay_for_autostart, cx));
-                    }
-                }
-            })
-            .detach();
 
             // ===== 后台装配：轮询、热键、托盘、事件桥 =====
             let clipboard_rx = if dev::enabled("GPUI_TOOLBOX_DISABLE_POLLER") {
@@ -122,8 +186,9 @@ pub fn run() {
                 eprintln!("创建托盘失败: {error}");
             }
 
-            let toolbox_for_events = toolbox_window.clone();
+            let toolbox_for_events = toolbox_host.clone();
             let store_for_events = store.clone();
+            let pause_for_events = pause.clone();
             let overlay_for_events = overlay.clone();
             // 仅用于自动化视觉验收：没有真实前台焦点时，不因失焦立即关闭面板。
             let auto_close_on_blur = !dev::enabled("GPUI_TOOLBOX_DISABLE_AUTO_CLOSE");
@@ -149,13 +214,15 @@ pub fn run() {
                     while let Ok(event) = tray_icon::menu::MenuEvent::receiver().try_recv() {
                         match event.id.0.as_str() {
                             "open-toolbox" => {
-                                let handle = *toolbox_for_events.lock().unwrap();
-                                if let Some(handle) = handle {
-                                    cx.update(|cx| {
-                                        let _ = handle
-                                            .update(cx, |_, window, _| window.activate_window());
-                                    });
-                                }
+                                cx.update(|cx| {
+                                    show_toolbox_window(
+                                        &toolbox_for_events,
+                                        store_for_events.clone(),
+                                        pause_for_events.clone(),
+                                        overlay_for_events.clone(),
+                                        cx,
+                                    );
+                                });
                             }
                             "quit" => {
                                 cx.update(|cx| cx.quit());
