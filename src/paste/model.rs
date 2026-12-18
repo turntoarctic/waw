@@ -43,7 +43,16 @@ impl Filter {
     pub fn matches(self, item: &ClipItem) -> bool {
         match self {
             Filter::All => true,
-            Filter::Text => matches!(kind_of(item), ClipKind::Text | ClipKind::RichText),
+            Filter::Text => matches!(
+                kind_of(item),
+                ClipKind::Text
+                    | ClipKind::RichText
+                    | ClipKind::Color
+                    | ClipKind::Email
+                    | ClipKind::Phone
+                    | ClipKind::Path
+                    | ClipKind::Json
+            ),
             Filter::Link => kind_of(item) == ClipKind::Link,
             Filter::Image => kind_of(item) == ClipKind::Image,
             Filter::Pinned => item.pinned,
@@ -57,6 +66,11 @@ pub enum ClipKind {
     RichText,
     Link,
     Image,
+    Color,
+    Email,
+    Phone,
+    Path,
+    Json,
 }
 
 impl ClipKind {
@@ -66,6 +80,11 @@ impl ClipKind {
             ClipKind::RichText => "富文本",
             ClipKind::Link => "链接",
             ClipKind::Image => "图片",
+            ClipKind::Color => "颜色",
+            ClipKind::Email => "邮箱",
+            ClipKind::Phone => "电话",
+            ClipKind::Path => "路径",
+            ClipKind::Json => "JSON",
         }
     }
 }
@@ -78,6 +97,116 @@ pub fn is_url_text(text: &str) -> bool {
         && !text.chars().any(char::is_whitespace)
 }
 
+/// 整段文本必须恰好是一种常见颜色写法（hex 或 rgb/rgba/hsl/hsla）。
+fn is_color_text(text: &str) -> bool {
+    let text = text.trim();
+    if text.is_empty() || text.contains(['\n', '\r']) {
+        return false;
+    }
+    if let Some(hex) = text.strip_prefix('#') {
+        return matches!(hex.len(), 3 | 4 | 6 | 8)
+            && hex.bytes().all(|byte| byte.is_ascii_hexdigit());
+    }
+    let lower = text.to_ascii_lowercase();
+    let rest = ["rgb(", "rgba(", "hsl(", "hsla("]
+        .iter()
+        .find_map(|prefix| lower.strip_prefix(prefix));
+    let Some(rest) = rest else {
+        return false;
+    };
+    let Some(body) = rest.strip_suffix(')') else {
+        return false;
+    };
+    body.chars().any(|ch| ch.is_ascii_digit())
+        && body
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || matches!(ch, ' ' | ',' | '.' | '%' | '/' | '+' | '-'))
+}
+
+fn is_email_text(text: &str) -> bool {
+    let text = text.trim();
+    if text.is_empty()
+        || text.len() > 254
+        || text.chars().any(char::is_whitespace)
+        || text.matches('@').count() != 1
+    {
+        return false;
+    }
+    let Some((local, domain)) = text.split_once('@') else {
+        return false;
+    };
+    const LOCAL_EXTRA: &str = ".!#$%&'*+/=?^_`{|}~-";
+    if local.is_empty()
+        || local.len() > 64
+        || local.starts_with('.')
+        || local.ends_with('.')
+        || local.contains("..")
+        || !local
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || LOCAL_EXTRA.contains(ch))
+    {
+        return false;
+    }
+    if domain.is_empty()
+        || domain.len() > 253
+        || domain.starts_with('.')
+        || domain.ends_with('.')
+        || domain.contains("..")
+        || !domain
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '.')
+    {
+        return false;
+    }
+    let Some((_, tld)) = domain.rsplit_once('.') else {
+        return false;
+    };
+    tld.len() >= 2 && tld.chars().all(|ch| ch.is_ascii_alphabetic())
+}
+
+fn is_phone_text(text: &str) -> bool {
+    let text = text.trim();
+    if text.is_empty() || text.contains(['\n', '\r']) {
+        return false;
+    }
+    let mut digits = 0usize;
+    for (index, ch) in text.chars().enumerate() {
+        if ch.is_ascii_digit() {
+            digits += 1;
+        } else if matches!(ch, ' ' | '-' | '(' | ')' | '.') || (ch == '+' && index == 0) {
+        } else {
+            return false;
+        }
+    }
+    (7..=15).contains(&digits)
+}
+
+fn is_path_text(text: &str) -> bool {
+    let text = text.trim();
+    if text.is_empty() || text.contains(['\n', '\r']) || text.chars().any(char::is_control) {
+        return false;
+    }
+    let bytes = text.as_bytes();
+    let windows_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    let unc = text.starts_with("\\\\") && text.len() > 2;
+    let unix = text.starts_with('/')
+        && text.len() > 1
+        && !text.starts_with("//")
+        && text.chars().any(|ch| ch.is_ascii_alphanumeric());
+    let home = text.starts_with("~/") || text.starts_with("~\\");
+    windows_drive || unc || unix || home
+}
+
+fn is_json_text(text: &str) -> bool {
+    let text = text.trim();
+    (text.starts_with('{') || text.starts_with('['))
+        && text.len() <= 1024 * 1024
+        && serde_json::from_str::<serde_json::Value>(text).is_ok()
+}
+
 pub fn kind_of(item: &ClipItem) -> ClipKind {
     if item.image_png.is_some() {
         return ClipKind::Image;
@@ -85,6 +214,16 @@ pub fn kind_of(item: &ClipItem) -> ClipKind {
     let preview = preview_text(item);
     if is_url_text(&preview) {
         ClipKind::Link
+    } else if is_color_text(&preview) {
+        ClipKind::Color
+    } else if is_email_text(&preview) {
+        ClipKind::Email
+    } else if is_phone_text(&preview) {
+        ClipKind::Phone
+    } else if is_path_text(&preview) {
+        ClipKind::Path
+    } else if is_json_text(&preview) {
+        ClipKind::Json
     } else if item.html.is_some() {
         ClipKind::RichText
     } else {
@@ -513,6 +652,52 @@ mod tests {
         assert!(!is_url_text("https://example.com two words"));
         assert!(!is_url_text("https://"));
         assert!(!is_url_text("https://example.com\nnext line"));
+    }
+
+    #[test]
+    fn automatic_kinds_recognize_color_email_phone_path_and_json() {
+        let cases = [
+            ("#ff5733", ClipKind::Color),
+            (" #F3A ", ClipKind::Color),
+            ("rgb(255, 87, 51)", ClipKind::Color),
+            ("hsl(12 80% 50%)", ClipKind::Color),
+            ("dev@example.com", ClipKind::Email),
+            ("first.last+tag@sub.example.co.uk", ClipKind::Email),
+            ("+86 138-0013-8000", ClipKind::Phone),
+            ("13800138000", ClipKind::Phone),
+            (r"C:\Users\me\note.txt", ClipKind::Path),
+            ("/home/me/note.txt", ClipKind::Path),
+            (r"\\server\share\file.txt", ClipKind::Path),
+            (r#"{"theme":"dark","n":2}"#, ClipKind::Json),
+            ("[1, 2, 3]", ClipKind::Json),
+        ];
+        for (index, (text, expected)) in cases.into_iter().enumerate() {
+            let item = item(index as i64 + 1, index as i64, text);
+            assert_eq!(kind_of(&item), expected, "{text}");
+        }
+        let color = item(21, 1, "#ff5733");
+        let email = item(22, 2, "dev@example.com");
+        assert!(Filter::Text.matches(&color));
+        assert!(Filter::Text.matches(&email));
+    }
+
+    #[test]
+    fn automatic_kinds_reject_partial_or_ambiguous_text() {
+        for text in [
+            "#ggg",
+            "#ff573",
+            "color: #ff5733",
+            "rgb(1, two, 3)",
+            "mail me at dev@example.com",
+            "dev@example",
+            "12345",
+            "order 13800138000",
+            "see C:\\Users\\me\\note.txt",
+            r#"not json {"a":1}"#,
+        ] {
+            assert_eq!(kind_of(&item(31, 1, text)), ClipKind::Text, "{text}");
+        }
+        assert_eq!(kind_of(&item(32, 1, "https://example.com")), ClipKind::Link);
     }
 
     #[test]

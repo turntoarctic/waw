@@ -121,6 +121,26 @@ pub fn kind_palette(kind: ClipKind, variant: u64) -> KindPalette {
                 }
             }
         }
+        ClipKind::Color => KindPalette {
+            from: 0x9B6DF3FF,
+            to: 0x7C4DDBFF,
+        },
+        ClipKind::Email => KindPalette {
+            from: 0x38BDF8FF,
+            to: 0x0E9CD9FF,
+        },
+        ClipKind::Phone => KindPalette {
+            from: 0x18B98BFF,
+            to: 0x07966EFF,
+        },
+        ClipKind::Path => KindPalette {
+            from: 0x64748BFF,
+            to: 0x475569FF,
+        },
+        ClipKind::Json => KindPalette {
+            from: 0xEC4899FF,
+            to: 0xD12678FF,
+        },
     }
 }
 

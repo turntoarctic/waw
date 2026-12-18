@@ -59,6 +59,11 @@ fn kind_icon(kind: ClipKind) -> IconName {
         ClipKind::RichText => IconName::Layers,
         ClipKind::Link => IconName::Link,
         ClipKind::Image => IconName::Image,
+        ClipKind::Color => IconName::Palette,
+        ClipKind::Email => IconName::Mail,
+        ClipKind::Phone => IconName::Phone,
+        ClipKind::Path => IconName::Folder,
+        ClipKind::Json => IconName::Braces,
     }
 }
 
@@ -348,7 +353,13 @@ fn card_visual(model: &CardModel) -> Div {
                 );
             card = card.child(body).child(footer);
         }
-        ClipKind::Text | ClipKind::RichText => {
+        ClipKind::Text
+        | ClipKind::RichText
+        | ClipKind::Color
+        | ClipKind::Email
+        | ClipKind::Phone
+        | ClipKind::Path
+        | ClipKind::Json => {
             let body = div()
                 .w_full()
                 .flex_1()

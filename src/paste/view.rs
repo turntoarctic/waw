@@ -84,8 +84,8 @@ fn snapshot(root: &PasteRoot) -> ViewSnapshot {
                 .as_ref()
                 .map(|thumb| format!("{}×{}", thumb.width, thumb.height))
                 .map(Into::into),
-            ClipKind::Text | ClipKind::RichText => Some(format!("{char_count} 字符").into()),
             ClipKind::Link => None,
+            _ => Some(format!("{char_count} 字符").into()),
         };
         let age = match item.source_app.as_deref() {
             Some(source) => format!("{} · {source}", format_age(item.ts, now)),
