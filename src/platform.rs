@@ -150,15 +150,36 @@ pub use imp::{clipboard_source_app, write_clipboard_multi};
 
 #[cfg(target_os = "macos")]
 mod imp {
-    // shortcut: mac 路径未经真机验证, 有 mac 机器时手动验证
-    pub fn write_clipboard_multi(text: Option<&str>, html: Option<&str>) -> anyhow::Result<()> {
-        // NSPasteboard generalPasteboard: declareTypes [NSStringPboardType, NSHTMLPboardType] 逐个 setString
-        let _ = (text, html);
-        anyhow::bail!("macOS write_clipboard_multi: pending real-device verification")
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+
+    /// macOS 没有类似 Windows `GetClipboardOwner` 的稳定写入者窗口 API，
+    /// 因此用 NSPasteboard 变化被捕获时的最前台应用作为来源。
+    /// 返回的是 `NSRunningApplication.localizedName`（系统本地化名称）。
+    pub fn clipboard_source_app() -> Option<String> {
+        let workspace = NSWorkspace::sharedWorkspace();
+        let app = workspace.frontmostApplication()?;
+        if app == NSRunningApplication::currentApplication() {
+            return None;
+        }
+        let name = app
+            .localizedName()
+            .map(|name| name.to_string())
+            .filter(|name| !name.trim().is_empty())
+            .or_else(|| app.bundleIdentifier().map(|id| id.to_string()))?;
+        let name = name.trim();
+        (!name.is_empty()).then(|| name.to_string())
     }
 
-    pub fn clipboard_source_app() -> Option<String> {
-        None
+    pub fn write_clipboard_multi(text: Option<&str>, html: Option<&str>) -> anyhow::Result<()> {
+        let mut clipboard = arboard::Clipboard::new()?;
+        if let Some(html) = html {
+            clipboard.set_html(html.to_owned(), text.map(str::to_owned))?;
+        } else if let Some(text) = text {
+            clipboard.set_text(text.to_owned())?;
+        } else {
+            anyhow::bail!("该记录没有可写入的文本内容");
+        }
+        Ok(())
     }
 }
 

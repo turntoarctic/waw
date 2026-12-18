@@ -123,7 +123,7 @@ src/
     dev.rs                仅调试构建启用的自动化验收开关
   clipboard.rs            剪贴板稳定采样、类型归一、去重哈希
   store.rs                SQLite 持久化（含旧库迁移、自定义分类与成员）
-  platform.rs             Windows 多格式写剪贴板、CF_HTML 信封
+  platform.rs             剪贴板多格式写回与来源应用识别（Windows Win32 / macOS AppKit 两个实现）
   overlay.rs              置顶快捷窗口的创建与显隐生命周期
   toolbox.rs              工具箱小组件看板（无标题无按钮 + 剪贴板 / 天气等五张小组件）
   weather.rs              Open-Meteo 五天天气请求、解析与 30 分钟内存缓存
@@ -146,6 +146,12 @@ src/
 ```
 
 设计说明见 [Paste 式剪贴板面板改版说明](docs/clipboard-paste-redesign.md)。
+
+## 跨平台状态
+
+**目前不是所有功能都已跨平台验收。** Windows 是已验证主平台；macOS 已补齐剪贴板文本/富文本写回和来源应用识别（`NSWorkspace.frontmostApplication`），其余 UI 与业务逻辑大多为共享 Rust 代码，但本次没有在 Mac 上编译和运行。详细矩阵与已知缺口见 [Windows / macOS 兼容性](docs/cross-platform.md)。
+
+macOS 来源识别尤其需要注意：macOS 没有 `GetClipboardOwner` 等价 API，只能在轮询捕获到剪贴板变化时取**最前台应用**，所以后台写入或快速切换可能归错来源；Windows 则优先使用剪贴板所有者窗口。两端都无法保证 100% 识别。
 
 ## 开发与验证
 
