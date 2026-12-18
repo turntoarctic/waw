@@ -368,14 +368,25 @@ impl PasteState {
 
     /// 删除条目；若删的是选中项，选中位置自然落到下一条（末尾则 clamp 到前一条）。
     pub fn remove_item(&mut self, id: i64) {
-        let was_selected = self.selected_id() == Some(id);
+        self.remove_items(&[id]);
+    }
+
+    /// 批量删除条目（例如删除整个分类时），同时清理所有分类成员关系并只重排一次。
+    pub fn remove_items(&mut self, ids: &[i64]) {
+        if ids.is_empty() {
+            return;
+        }
+        let was_selected = self.selected_id().is_some_and(|id| ids.contains(&id));
         let keep = if was_selected {
             None
         } else {
             self.selected_id()
         };
-        self.items.retain(|item| item.id != id);
-        self.previews.remove(&id);
+        self.items.retain(|item| !ids.contains(&item.id));
+        self.previews.retain(|id, _| !ids.contains(id));
+        for members in self.category_items.values_mut() {
+            members.retain(|member| !ids.contains(member));
+        }
         if was_selected {
             self.reindex_preserving(None);
         } else {
@@ -642,6 +653,30 @@ mod tests {
         s.remove_item(3);
         assert!(s.selected_item().is_none());
         assert_eq!(s.selected, 0);
+    }
+
+    #[test]
+    fn removing_items_clears_category_members_and_keeps_surviving_selection() {
+        let mut s = state(vec![item(1, 10, "a"), item(2, 20, "b"), item(3, 30, "c")]);
+        s.set_categories(
+            vec![crate::store::ClipCategory {
+                id: 7,
+                name: "待删除".to_string(),
+                color: 0,
+            }],
+            vec![(7, 2)],
+        );
+        s.select_filter(Filter::All);
+        s.select_id(1);
+
+        s.remove_items(&[2]);
+
+        assert_eq!(
+            s.items.iter().map(|it| it.id).collect::<Vec<_>>(),
+            vec![3, 1]
+        );
+        assert_eq!(s.selected_id(), Some(1));
+        assert!(s.category_items.get(&7).unwrap().is_empty());
     }
 
     #[test]

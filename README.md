@@ -50,6 +50,10 @@
 
 ![独立透明设置 popover](docs/screenshots/category-settings.png)
 
+删除自定义分类时会**连该分类下的卡片数据一起删除**：SQLite 的 `items`、`item_categories` 和 `categories` 在同一事务里清理，界面显示「已删除分类及其中的 N 条数据」。其他分类和未归类「剪贴板」里的条目不受影响；删除不可恢复。
+
+![删除分类后同步删除分类内卡片](docs/screenshots/category-delete-cascade.png)
+
 按 `Enter` 复制后会在卡片区底部显示绿色「复制成功」提示：
 
 ![回车复制成功提示](docs/screenshots/clipboard-overlay-copy-success.png)

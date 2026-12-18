@@ -281,13 +281,21 @@ impl Store {
         )? > 0)
     }
 
-    pub fn delete_category(&self, id: i64) -> rusqlite::Result<bool> {
-        self.conn
-            .execute("DELETE FROM item_categories WHERE category_id = ?1", [id])?;
-        Ok(self
-            .conn
-            .execute("DELETE FROM categories WHERE id = ?1", [id])?
-            > 0)
+    /// 删除自定义分类时连同其成员条目一起永久删除。
+    ///
+    /// 先删成员条目，再删成员关系和分类本身，三步在同一事务内完成；
+    /// 返回被删除的条目数量，分类不存在时返回 `None`。
+    pub fn delete_category(&self, id: i64) -> rusqlite::Result<Option<usize>> {
+        let transaction = self.conn.unchecked_transaction()?;
+        let removed_items = transaction.execute(
+            "DELETE FROM items
+             WHERE id IN (SELECT item_id FROM item_categories WHERE category_id = ?1)",
+            [id],
+        )?;
+        transaction.execute("DELETE FROM item_categories WHERE category_id = ?1", [id])?;
+        let removed_category = transaction.execute("DELETE FROM categories WHERE id = ?1", [id])?;
+        transaction.commit()?;
+        Ok((removed_category > 0).then_some(removed_items))
     }
 }
 
@@ -471,13 +479,29 @@ mod tests {
         );
         assert!(reopened.rename_category(category.id, "工作二").unwrap());
         assert_eq!(reopened.categories().unwrap()[0].name, "工作二");
-        assert!(reopened.delete_category(category.id).unwrap());
+        assert_eq!(reopened.delete_category(category.id).unwrap(), Some(1));
         assert!(reopened.categories().unwrap().is_empty());
         assert!(reopened.category_items().unwrap().is_empty());
+        assert!(reopened.recent(10).unwrap().is_empty());
+        assert_eq!(reopened.delete_category(category.id).unwrap(), None);
         reopened.set_setting("enter_closes_window", "1").unwrap();
         assert_eq!(
             reopened.setting("enter_closes_window").unwrap().as_deref(),
             Some("1")
         );
+    }
+
+    #[test]
+    fn deleting_category_also_deletes_its_member_items() {
+        let (_d, s) = open();
+        let kept = s.upsert(&clip(1, "keep me")).unwrap().unwrap();
+        let removed = s.upsert(&clip(2, "delete with category")).unwrap().unwrap();
+        let category = s.create_category("待删除分类", 3, &[removed.id]).unwrap();
+
+        assert_eq!(s.delete_category(category.id).unwrap(), Some(1));
+        assert!(s.categories().unwrap().is_empty());
+        assert!(s.category_items().unwrap().is_empty());
+        let remaining: Vec<i64> = s.recent(10).unwrap().into_iter().map(|it| it.id).collect();
+        assert_eq!(remaining, vec![kept.id]);
     }
 }

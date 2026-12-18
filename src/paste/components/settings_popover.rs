@@ -241,15 +241,27 @@ impl SettingsPopover {
 
     fn delete_category(&mut self, category_id: i64, cx: &mut Context<Self>) {
         let store = self.overlay.lock().unwrap().store.clone();
+        let member_ids = self
+            .overlay
+            .lock()
+            .unwrap()
+            .paste
+            .category_items
+            .get(&category_id)
+            .cloned()
+            .unwrap_or_default();
         let deleted = store.lock().unwrap().delete_category(category_id);
         match deleted {
-            Ok(true) => {
+            Ok(Some(removed_items)) => {
                 let mut shared = self.overlay.lock().unwrap();
                 shared
                     .paste
                     .categories
                     .retain(|category| category.id != category_id);
                 shared.paste.category_items.remove(&category_id);
+                // 分类删除后其成员条目也已从 SQLite 删除，必须同步移出内存列表，
+                // 否则它们会以「未分类」身份重新出现在剪贴板里。
+                shared.paste.remove_items(&member_ids);
                 if shared.paste.active_category == Some(category_id) {
                     shared.paste.active_category = None;
                     shared.paste.filter = Filter::All;
@@ -265,10 +277,14 @@ impl SettingsPopover {
                 {
                     self.color_picker = None;
                 }
-                self.message = Some("已删除分类".into());
+                self.message = Some(if removed_items > 0 {
+                    format!("已删除分类及其中的 {removed_items} 条数据").into()
+                } else {
+                    "已删除分类".into()
+                });
                 self.refresh_clipboard(cx);
             }
-            Ok(false) => self.message = Some("分类不存在，可能已被删除".into()),
+            Ok(None) => self.message = Some("分类不存在，可能已被删除".into()),
             Err(error) => self.message = Some(format!("删除失败：{error}").into()),
         }
         cx.notify();
