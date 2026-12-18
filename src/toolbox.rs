@@ -35,7 +35,6 @@ pub struct Toolbox {
     store: Arc<Mutex<Store>>,
     pause: Arc<AtomicBool>,
     overlay: Arc<Mutex<Overlay>>,
-    clipboard_settings_open: bool,
     weather: WeatherState,
     notice: Option<&'static str>,
     notice_epoch: u64,
@@ -51,7 +50,6 @@ impl Toolbox {
             store,
             pause,
             overlay,
-            clipboard_settings_open: false,
             weather: WeatherState::Loading,
             notice: None,
             notice_epoch: 0,
@@ -104,28 +102,6 @@ impl Toolbox {
     }
 }
 
-fn monitor_toggle(monitoring: bool) -> Stateful<Div> {
-    let knob_left = if monitoring { px(24.) } else { px(3.) };
-    div()
-        .id("toggle-monitor")
-        .relative()
-        .w(px(48.))
-        .h(px(27.))
-        .flex_shrink_0()
-        .rounded_full()
-        .cursor_pointer()
-        .bg(rgba(if monitoring { 0x63E5A3D9 } else { 0xFFFFFF33 }))
-        .child(
-            div()
-                .absolute()
-                .top(px(3.))
-                .left(knob_left)
-                .size(px(21.))
-                .rounded_full()
-                .bg(rgba(0xFFFFFFFF)),
-        )
-}
-
 fn stat(value: usize, label: &'static str) -> Div {
     div()
         .flex()
@@ -147,69 +123,6 @@ fn stat(value: usize, label: &'static str) -> Div {
         )
 }
 
-fn primary_button(id: &'static str, label: &'static str, icon_name: IconName) -> Stateful<Div> {
-    div()
-        .id(id)
-        .h(px(32.))
-        .px(px(11.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .flex_shrink_0()
-        .cursor_pointer()
-        .bg(rgba(0xFFFFFFFF))
-        .text_color(rgba(0x2E2B58FF))
-        .text_size(px(11.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.bg(rgba(0xEDF1FFFF)))
-        .active(|style| style.bg(rgba(0xDDE6FFFF)))
-        .child(icon(icon_name, 13.))
-        .child(label)
-}
-
-fn ghost_button(id: &'static str, label: &'static str) -> Stateful<Div> {
-    div()
-        .id(id)
-        .h(px(28.))
-        .px(px(8.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .flex_shrink_0()
-        .cursor_pointer()
-        .text_size(px(10.5))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(rgba(0xFFFFFFD6))
-        .hover(|style| style.bg(rgba(0xFFFFFF1F)).text_color(rgba(0xFFFFFFFF)))
-        .child(label)
-}
-
-fn soft_button(id: SharedString, label: &'static str, strong: bool) -> Stateful<Div> {
-    let button = div()
-        .id(id)
-        .h(px(28.))
-        .px(px(11.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .flex_shrink_0()
-        .cursor_pointer()
-        .text_size(px(10.5))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(rgba(INK));
-    let button = if strong {
-        button.bg(rgba(0xFFFFFFCC))
-    } else {
-        button.bg(rgba(0xFFFFFF66))
-    };
-    button
-        .hover(|style| style.bg(rgba(0xFFFFFFE6)))
-        .active(|style| style.bg(rgba(0xFFFFFF99)))
-        .child(label)
-}
-
 struct DevWidgetSpec {
     name: &'static str,
     description: &'static str,
@@ -221,7 +134,7 @@ struct DevWidgetSpec {
     notice: &'static str,
 }
 
-fn dev_widget(spec: DevWidgetSpec, cx: &mut Context<Toolbox>) -> Div {
+fn dev_widget(spec: DevWidgetSpec, cx: &mut Context<Toolbox>) -> Stateful<Div> {
     let DevWidgetSpec {
         name,
         description,
@@ -232,20 +145,12 @@ fn dev_widget(spec: DevWidgetSpec, cx: &mut Context<Toolbox>) -> Div {
         id_prefix,
         notice,
     } = spec;
-    let start = soft_button(
-        SharedString::from(format!("start-{id_prefix}")),
-        "启动",
-        true,
-    )
-    .on_click(cx.listener(move |this, _ev, _window, cx| this.show_notice(notice, cx)));
-    let settings = soft_button(
-        SharedString::from(format!("settings-{id_prefix}")),
-        "设置",
-        false,
-    )
-    .on_click(cx.listener(move |this, _ev, _window, cx| this.show_notice(notice, cx)));
+    let card_id = SharedString::from(format!("card-{id_prefix}"));
 
     div()
+        .id(card_id)
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, _ev, _window, cx| this.show_notice(notice, cx)))
         .w_full()
         .min_w(px(0.))
         .min_h(px(0.))
@@ -306,14 +211,6 @@ fn dev_widget(spec: DevWidgetSpec, cx: &mut Context<Toolbox>) -> Div {
                 .truncate()
                 .child(description),
         )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(start)
-                .child(settings),
-        )
 }
 
 fn weather_icon(code: u32) -> IconName {
@@ -363,7 +260,7 @@ fn weather_day(day: &WeatherDay, accent: u32) -> Div {
         )
 }
 
-fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
+fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Stateful<Div> {
     let accent = 0x2469A8;
     let subtitle = match weather {
         WeatherState::Ready(report) => format!("{} · 未来五天", report.city),
@@ -419,13 +316,10 @@ fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
         }
     };
 
-    let refresh = soft_button("weather-refresh".into(), "刷新", true)
-        .on_click(cx.listener(|this, _ev, _window, cx| this.refresh_weather(cx)));
-    let settings = soft_button("weather-settings".into(), "设置", false).on_click(cx.listener(
-        |this, _ev, _window, cx| this.show_notice("天气数据来自 Open-Meteo · 当前城市：北京", cx),
-    ));
-
     div()
+        .id("card-weather")
+        .cursor_pointer()
+        .on_click(cx.listener(|this, _ev, _window, cx| this.refresh_weather(cx)))
         .w_full()
         .min_w(px(0.))
         .min_h(px(0.))
@@ -436,7 +330,6 @@ fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
         .p(px(10.))
         .flex()
         .flex_col()
-        .justify_between()
         .child(
             div()
                 .flex()
@@ -492,21 +385,21 @@ fn weather_card(weather: &WeatherState, cx: &mut Context<Toolbox>) -> Div {
                         .child("Open-Meteo"),
                 ),
         )
-        .child(body)
         .child(
             div()
+                .flex_1()
+                .min_h(px(0.))
+                .w_full()
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .child(refresh)
-                .child(settings),
+                .justify_center()
+                .child(body),
         )
 }
 
 impl Render for Toolbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let monitoring = self.monitoring();
-        let settings_open = self.clipboard_settings_open;
         let (history_count, pinned_count) = {
             let store = self.store.lock().unwrap();
             let items = store.recent(2000).unwrap_or_default();
@@ -530,190 +423,119 @@ impl Render for Toolbox {
         }
 
         let header = div()
-            .h(px(22.))
+            .h(px(12.))
             .w_full()
             .flex_shrink_0()
             .flex()
             .items_center()
             .child(drag_area);
 
-        let clipboard_middle = if settings_open {
+        let clipboard_middle = div()
+            .flex()
+            .items_end()
+            .gap(px(24.))
+            .child(stat(history_count, "条历史"))
+            .child(stat(pinned_count, "条置顶"));
+
+        let clipboard_card =
             div()
-                .flex()
-                .items_center()
-                .justify_between()
+                .id("card-clipboard")
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _ev, _window, cx| {
+                    overlay::toggle(&this.overlay, cx);
+                }))
+                .relative()
+                .w_full()
+                .min_w(px(0.))
+                .min_h(px(0.))
+                .overflow_hidden()
+                .rounded(px(20.))
+                .bg(gradient(135., 0x25235AFF, 0x4C61D8FF))
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(7.))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgba(0xFFFFFFC9))
-                                .child("自动记录"),
-                        )
-                        .child(monitor_toggle(monitoring).on_click(cx.listener(
-                            |this, _ev, _window, cx| {
-                                let paused = !this.monitoring();
-                                this.pause.store(paused, Ordering::Relaxed);
-                                cx.notify();
-                            },
-                        ))),
+                        .absolute()
+                        .right(px(-70.))
+                        .top(px(-95.))
+                        .size(px(250.))
+                        .rounded_full()
+                        .bg(rgba(0xFFFFFF10)),
                 )
                 .child(
-                    ghost_button("clear-history", "清空历史").on_click(cx.listener(
-                        |this, _ev, _window, cx| {
-                            let _ = this.store.lock().unwrap().clear();
-                            this.overlay.lock().unwrap().paste.clear();
-                            cx.notify();
-                        },
-                    )),
-                )
-        } else {
-            div()
-                .flex()
-                .items_end()
-                .gap(px(24.))
-                .child(stat(history_count, "条历史"))
-                .child(stat(pinned_count, "条置顶"))
-        };
-
-        let clipboard_card = div()
-            .relative()
-            .w_full()
-            .min_w(px(0.))
-            .min_h(px(0.))
-            .overflow_hidden()
-            .rounded(px(20.))
-            .bg(gradient(135., 0x25235AFF, 0x4C61D8FF))
-            .child(
-                div()
-                    .absolute()
-                    .right(px(-70.))
-                    .top(px(-95.))
-                    .size(px(250.))
-                    .rounded_full()
-                    .bg(rgba(0xFFFFFF10)),
-            )
-            .child(
-                div()
-                    .relative()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .p(px(10.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(
-                                        div()
-                                            .size(px(32.))
-                                            .rounded(px(9.))
-                                            .bg(rgba(0xFFFFFF22))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .text_color(rgba(0xFFFFFFFF))
-                                            .child(icon(IconName::Clipboard, 17.)),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .gap(px(0.))
-                                            .child(
-                                                div()
-                                                    .text_size(px(14.5))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(rgba(0xFFFFFFFF))
-                                                    .child("剪贴板"),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_size(px(10.))
-                                                    .text_color(rgba(0xFFFFFFB8))
-                                                    .child("最近复制，随手可取"),
-                                            ),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .h(px(22.))
-                                    .px(px(8.))
-                                    .rounded_full()
-                                    .bg(rgba(0xFFFFFF22))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(5.))
-                                    .child(
-                                        div().size(px(6.)).rounded_full().bg(rgba(if monitoring {
-                                            0x63F7A3FF
-                                        } else {
-                                            0xFFD479FF
-                                        })),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(10.))
-                                            .text_color(rgba(0xFFFFFFFF))
-                                            .child(if monitoring {
-                                                "监听中"
-                                            } else {
-                                                "已暂停"
-                                            }),
-                                    ),
-                            ),
-                    )
-                    .child(clipboard_middle)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .child(
-                                primary_button("open-panel", "打开面板", IconName::ArrowUpRight)
-                                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                                        overlay::toggle(&this.overlay, cx);
-                                    })),
-                            )
-                            .child(
-                                ghost_button(
-                                    "toggle-monitor",
-                                    if monitoring {
-                                        "暂停监听"
-                                    } else {
-                                        "启动监听"
-                                    },
+                    div()
+                        .relative()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .justify_between()
+                        .p(px(10.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .size(px(32.))
+                                                .rounded(px(9.))
+                                                .bg(rgba(0xFFFFFF22))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_color(rgba(0xFFFFFFFF))
+                                                .child(icon(IconName::Clipboard, 17.)),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .gap(px(0.))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(14.5))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(rgba(0xFFFFFFFF))
+                                                        .child("剪贴板"),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(10.))
+                                                        .text_color(rgba(0xFFFFFFB8))
+                                                        .child("最近复制，随手可取"),
+                                                ),
+                                        ),
                                 )
-                                .on_click(cx.listener(
-                                    |this, _ev, _window, cx| {
-                                        let paused = !this.monitoring();
-                                        this.pause.store(paused, Ordering::Relaxed);
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                ghost_button("toggle-settings", "设置").on_click(cx.listener(
-                                    |this, _ev, _window, cx| {
-                                        this.clipboard_settings_open =
-                                            !this.clipboard_settings_open;
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
-                    ),
-            );
+                                .child(
+                                    div()
+                                        .h(px(22.))
+                                        .px(px(8.))
+                                        .rounded_full()
+                                        .bg(rgba(0xFFFFFF22))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(5.))
+                                        .child(div().size(px(6.)).rounded_full().bg(rgba(
+                                            if monitoring { 0x63F7A3FF } else { 0xFFD479FF },
+                                        )))
+                                        .child(
+                                            div()
+                                                .text_size(px(10.))
+                                                .text_color(rgba(0xFFFFFFFF))
+                                                .child(if monitoring {
+                                                    "监听中"
+                                                } else {
+                                                    "已暂停"
+                                                }),
+                                        ),
+                                ),
+                        )
+                        .child(clipboard_middle),
+                );
 
         let password = dev_widget(
             DevWidgetSpec {
@@ -757,21 +579,22 @@ impl Render for Toolbox {
         let weather_card = weather_card(&self.weather, cx);
 
         let viewport = window.viewport_size();
+        let gap = 12.;
         let board_width = viewport.width.as_f32().min(820.);
-        let board_inner_width = (board_width - 20.).max(0.);
-        let board_inner_height = (viewport.height.as_f32() - 28. - 10.).max(0.);
-        let top_height = ((board_inner_height - 10.) * 0.64).clamp(220., 300.);
-        let bottom_height = (board_inner_height - 10. - top_height).max(110.);
-        let weather_width = ((board_inner_width - 10.) * 0.60).round().max(360.);
-        let right_width = (board_inner_width - 10. - weather_width).max(220.);
-        let right_card_height = ((top_height - 10.) / 2.).max(95.);
-        let bottom_width = ((board_inner_width - 10.) / 2.).round();
+        let board_inner_width = (board_width - gap * 2.).max(0.);
+        let board_inner_height = (viewport.height.as_f32() - 12. - gap).max(0.);
+        let top_height = ((board_inner_height - gap) * 0.56).max(150.);
+        let bottom_height = (board_inner_height - gap - top_height).max(100.);
+        let weather_width = ((board_inner_width - gap) * 0.60).round().max(360.);
+        let right_width = (board_inner_width - gap - weather_width).max(220.);
+        let right_card_height = ((top_height - gap) / 2.).max(80.);
+        let bottom_width = ((board_inner_width - gap) / 2.).round();
 
         // 布局：左侧大天气（五天）；右侧上下两个小卡（OCR、密码）；底部剪贴板 + 截图。
         let top = div()
             .w_full()
             .flex()
-            .gap(px(10.))
+            .gap(px(gap))
             .child(weather_card.w(px(weather_width)).h(px(top_height)))
             .child(
                 div()
@@ -780,14 +603,14 @@ impl Render for Toolbox {
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(px(gap))
                     .child(ocr.w_full().h(px(right_card_height)))
                     .child(password.w_full().h(px(right_card_height))),
             );
         let bottom = div()
             .w_full()
             .flex()
-            .gap(px(10.))
+            .gap(px(gap))
             .child(clipboard_card.w(px(bottom_width)).h(px(bottom_height)))
             .child(screenshot.w(px(bottom_width)).h(px(bottom_height)));
 
@@ -798,9 +621,9 @@ impl Render for Toolbox {
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .px(px(10.))
-            .pb(px(10.))
+            .gap(px(gap))
+            .px(px(gap))
+            .pb(px(gap))
             .child(top)
             .child(bottom);
 

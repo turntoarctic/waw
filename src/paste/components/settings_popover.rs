@@ -567,6 +567,51 @@ impl Render for SettingsPopover {
                         "选中条目按回车复制成功后直接收起面板",
                         close_after_enter_toggle,
                     ))
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(1.))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgba(TEXT_PRIMARY))
+                                            .child("清空剪贴板历史"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(9.5))
+                                            .text_color(rgba(TEXT_MUTED))
+                                            .child("删除全部历史与置顶项，保留自定义分类"),
+                                    ),
+                            )
+                            .child(
+                                small_button(
+                                    "clear-clipboard-history",
+                                    "清空",
+                                    IconName::Trash,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _ev, _window, cx| {
+                                        let store = this.overlay.lock().unwrap().store.clone();
+                                        let _ = store.lock().unwrap().clear();
+                                        this.overlay.lock().unwrap().paste.clear();
+                                        this.message = Some("已清空剪贴板历史".into());
+                                        this.refresh_clipboard(cx);
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
+                    )
                     .child(div().w_full().h(px(1.)).bg(rgba(BORDER_SOFT)))
                     .child(
                         div()
