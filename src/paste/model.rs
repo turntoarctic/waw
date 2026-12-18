@@ -9,6 +9,7 @@ use super::layout::PAGE_SIZE;
 use super::thumbs::ThumbCache;
 
 /// 顶部筛选标签。搜索词与筛选是 AND 关系。
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Filter {
     #[default]
@@ -20,6 +21,7 @@ pub enum Filter {
 }
 
 impl Filter {
+    #[allow(dead_code)]
     pub const ALL: [Filter; 5] = [
         Filter::All,
         Filter::Text,
@@ -273,11 +275,11 @@ impl PasteState {
             self.categories
                 .iter()
                 .position(|category| category.id == category_id)
-                .map(|index| Filter::ALL.len() + index)
+                .map(|index| 1 + index)
         } else {
-            Filter::ALL.iter().position(|&tab| tab == self.filter)
+            Some(0)
         };
-        let total = Filter::ALL.len() + self.categories.len();
+        let total = 1 + self.categories.len();
         let Some(mut position) = current else {
             self.select_filter(Filter::All);
             return;
@@ -287,11 +289,11 @@ impl PasteState {
         } else {
             position = (position + total - 1) % total;
         }
-        if position < Filter::ALL.len() {
-            self.select_filter(Filter::ALL[position]);
+        if position == 0 {
+            self.select_filter(Filter::All);
         } else if let Some(category_id) = self
             .categories
-            .get(position - Filter::ALL.len())
+            .get(position - 1)
             .map(|category| category.id)
         {
             self.select_category(category_id);
@@ -529,17 +531,31 @@ mod tests {
     #[test]
     fn category_cycle_wraps_in_both_directions() {
         let mut s = PasteState::default();
-        let mut seen = Vec::new();
-        for _ in 0..Filter::ALL.len() {
-            seen.push(s.filter);
-            s.cycle_category(true);
-        }
-        assert_eq!(seen, Filter::ALL);
+        s.set_categories(
+            vec![
+                ClipCategory {
+                    id: 1,
+                    name: "工作".into(),
+                },
+                ClipCategory {
+                    id: 2,
+                    name: "生活".into(),
+                },
+            ],
+            vec![],
+        );
+        s.cycle_category(true);
+        assert_eq!(s.active_category, Some(1));
+        s.cycle_category(true);
+        assert_eq!(s.active_category, Some(2));
+        s.cycle_category(true);
+        assert_eq!(s.active_category, None);
         assert_eq!(s.filter, Filter::All);
 
         s.cycle_category(false);
-        assert_eq!(s.filter, Filter::Pinned);
+        assert_eq!(s.active_category, Some(2));
         s.cycle_category(true);
+        assert_eq!(s.active_category, None);
         assert_eq!(s.filter, Filter::All);
     }
 

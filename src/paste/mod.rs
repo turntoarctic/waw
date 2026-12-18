@@ -48,6 +48,7 @@ pub struct PasteRoot {
     pub settings_rename_target: Option<i64>,
     pub settings_message: Option<SharedString>,
     pub settings_scroll: ScrollHandle,
+    pub category_scroll: ScrollHandle,
     pub window_handle: AnyWindowHandle,
     pub enigo: Arc<Mutex<Option<enigo::Enigo>>>,
     pub scroll: ScrollHandle,
@@ -107,6 +108,7 @@ pub fn create_root(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<PasteRoot> {
+    crate::acrylic::apply(window);
     let store = overlay.lock().unwrap().store.clone();
     let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索剪贴板…"));
     let category_input = cx.new(|cx| InputState::new(window, cx).placeholder("分类名称"));
@@ -195,6 +197,7 @@ pub fn create_root(
             settings_rename_target: None,
             settings_message: None,
             settings_scroll: ScrollHandle::new(),
+            category_scroll: ScrollHandle::new(),
             window_handle,
             enigo: enigo_for_new,
             scroll: scroll_for_new,

@@ -76,7 +76,7 @@ pub fn render(
         .absolute()
         .right(px(12.))
         .top(px(15.))
-        .size(px(26.))
+        .size(px(24.))
         .rounded_full()
         .flex()
         .items_center()
@@ -93,6 +93,7 @@ pub fn render(
         let search_button = div()
             .id("open-search")
             .size(px(34.))
+            .flex_shrink_0()
             .rounded_full()
             .flex()
             .items_center()
@@ -105,25 +106,34 @@ pub fn render(
                 actions::focus_search(this, window, cx);
             }));
 
-        let mut tabs = div().flex().items_center().gap(px(6.));
-        for tab in Filter::ALL {
+        let mut tabs = div()
+            .id("category-tabs-scroll")
+            .min_w(px(0.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .overflow_x_scroll()
+            .track_scroll(&root.category_scroll);
+        #[allow(clippy::single_element_loop)]
+        for tab in [Filter::All] {
             let active = active_category.is_none() && tab == filter;
             let id: gpui_kit::SharedString = format!("filter-{}", tab_label(tab)).into();
             let button = if active {
                 div()
                     .id(id)
-                    .h(px(30.))
+                    .h(px(28.))
+                    .flex_shrink_0()
                     .px(px(10.))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .cursor_pointer()
-                    .bg(rgba(ACTIVE_PILL_BG))
-                    .text_color(rgba(TEXT_PRIMARY))
+                    .bg(rgba(ACCENT))
+                    .text_color(rgba(0xFFFFFFFF))
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .hover(|style| style.bg(rgba(0xCFC1AAFF)))
+                    .hover(|style| style.bg(rgba(ACCENT_LIGHT)))
                     .child(icon(tab_icon(tab), 16.))
                     .child(tab_label(tab))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -132,7 +142,8 @@ pub fn render(
             } else {
                 div()
                     .id(id)
-                    .h(px(30.))
+                    .h(px(28.))
+                    .flex_shrink_0()
                     .px(px(6.))
                     .rounded_full()
                     .flex()
@@ -160,7 +171,8 @@ pub fn render(
             let button = if root.draft_category_id == Some(category_id) {
                 div()
                     .id(id)
-                    .h(px(30.))
+                    .h(px(28.))
+                    .flex_shrink_0()
                     .px(px(8.))
                     .rounded_full()
                     .flex()
@@ -187,19 +199,20 @@ pub fn render(
             } else if active {
                 div()
                     .id(id)
-                    .h(px(30.))
+                    .h(px(28.))
+                    .flex_shrink_0()
                     .px(px(10.))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .cursor_pointer()
-                    .bg(rgba(ACTIVE_PILL_BG))
-                    .text_color(rgba(TEXT_PRIMARY))
+                    .bg(rgba(ACCENT))
+                    .text_color(rgba(0xFFFFFFFF))
                     .text_size(px(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .hover(|style| style.bg(rgba(0xCFC1AAFF)))
-                    .child(div().size(px(9.)).rounded_full().bg(rgba(dot_color)))
+                    .hover(|style| style.bg(rgba(ACCENT_LIGHT)))
+                    .child(div().size(px(9.)).rounded_full().bg(rgba(0xFFFFFFFF)))
                     .child(category.name.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         actions::select_category(this, category_id, cx);
@@ -207,7 +220,8 @@ pub fn render(
             } else {
                 div()
                     .id(id)
-                    .h(px(30.))
+                    .h(px(28.))
+                    .flex_shrink_0()
                     .px(px(6.))
                     .rounded_full()
                     .flex()
@@ -227,23 +241,21 @@ pub fn render(
             tabs = tabs.child(button);
         }
 
-        tabs = tabs.child(
-            div()
-                .id("add-category")
-                .size(px(26.))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .flex_shrink_0()
-                .cursor_pointer()
-                .text_color(rgba(TEXT_SECONDARY))
-                .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
-                .child(icon(IconName::Plus, 15.))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    actions::create_category(this, window, cx);
-                })),
-        );
+        let add_button = div()
+            .id("add-category")
+            .size(px(24.))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .cursor_pointer()
+            .text_color(rgba(TEXT_SECONDARY))
+            .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
+            .child(icon(IconName::Plus, 15.))
+            .on_click(cx.listener(|this, _, window, cx| {
+                actions::create_category(this, window, cx);
+            }));
 
         return div()
             .h(px(HEADER_HEIGHT))
@@ -254,8 +266,10 @@ pub fn render(
             .items_center()
             .justify_center()
             .gap(px(14.))
+            .px(px(46.))
             .child(search_button)
             .child(tabs)
+            .child(add_button)
             .child(more_button);
     }
 
@@ -326,8 +340,16 @@ pub fn render(
         .child(clear)
         .child(icon(IconName::ListFilter, 16.).text_color(rgba(TEXT_MUTED)));
 
-    let mut dots = div().flex().items_center().gap(px(3.));
-    for tab in Filter::ALL {
+    let mut dots = div()
+        .id("category-dots-scroll")
+        .min_w(px(0.))
+        .flex()
+        .items_center()
+        .gap(px(3.))
+        .overflow_x_scroll()
+        .track_scroll(&root.category_scroll);
+    #[allow(clippy::single_element_loop)]
+    for tab in [Filter::All] {
         let active = active_category.is_none() && tab == filter;
         let id: gpui_kit::SharedString = format!("category-dot-{}", tab_label(tab)).into();
         let marker = div()
@@ -339,13 +361,17 @@ pub fn render(
         let marker = if tab == Filter::All {
             marker
                 .size(px(20.))
-                .child(icon(IconName::Clock3, 16.).text_color(rgba(TEXT_PRIMARY)))
+                .child(icon(IconName::Clock3, 16.).text_color(rgba(if active {
+                    0xFFFFFFFF
+                } else {
+                    TEXT_PRIMARY
+                })))
         } else {
             marker.bg(rgba(tab_color(tab)))
         };
         let button = div()
             .id(id)
-            .size(px(26.))
+            .size(px(24.))
             .rounded_full()
             .flex()
             .items_center()
@@ -353,11 +379,11 @@ pub fn render(
             .flex_shrink_0()
             .cursor_pointer()
             .bg(if active {
-                rgba(ACTIVE_PILL_BG)
+                rgba(ACCENT)
             } else {
                 rgba(0x00000000)
             })
-            .hover(|style| style.bg(rgba(HOVER)))
+            .hover(move |style| style.bg(rgba(if active { ACCENT_LIGHT } else { HOVER })))
             .child(marker)
             .on_click(cx.listener(move |this, _, _, cx| {
                 actions::select_filter(this, tab, cx);
@@ -368,50 +394,47 @@ pub fn render(
         let category_id = category.id;
         let active = active_category == Some(category_id);
         let id: gpui_kit::SharedString = format!("category-dot-custom-{category_id}").into();
-        dots = dots.child(
-            div()
-                .id(id)
-                .size(px(26.))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .flex_shrink_0()
-                .cursor_pointer()
-                .bg(if active {
-                    rgba(ACTIVE_PILL_BG)
-                } else {
-                    rgba(0x00000000)
-                })
-                .hover(|style| style.bg(rgba(HOVER)))
-                .child(
-                    div()
-                        .size(px(11.))
-                        .rounded_full()
-                        .bg(rgba(category_color(category_id))),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    actions::select_category(this, category_id, cx);
-                })),
-        );
-    }
-    dots = dots.child(
-        div()
-            .id("add-category-search")
-            .size(px(26.))
+        let dot = div().size(px(11.)).rounded_full().bg(rgba(if active {
+            0xFFFFFFFF
+        } else {
+            category_color(category_id)
+        }));
+        let button = div()
+            .id(id)
+            .size(px(24.))
             .rounded_full()
             .flex()
             .items_center()
             .justify_center()
             .flex_shrink_0()
             .cursor_pointer()
-            .text_color(rgba(TEXT_SECONDARY))
-            .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
-            .child(icon(IconName::Plus, 15.))
-            .on_click(cx.listener(|this, _, window, cx| {
-                actions::create_category(this, window, cx);
-            })),
-    );
+            .bg(if active {
+                rgba(ACCENT)
+            } else {
+                rgba(0x00000000)
+            })
+            .hover(move |style| style.bg(rgba(if active { ACCENT_LIGHT } else { HOVER })))
+            .child(dot)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                actions::select_category(this, category_id, cx);
+            }));
+        dots = dots.child(button);
+    }
+    let add_button = div()
+        .id("add-category-search")
+        .size(px(24.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .cursor_pointer()
+        .text_color(rgba(TEXT_SECONDARY))
+        .hover(|style| style.bg(rgba(HOVER)).text_color(rgba(TEXT_PRIMARY)))
+        .child(icon(IconName::Plus, 15.))
+        .on_click(cx.listener(|this, _, window, cx| {
+            actions::create_category(this, window, cx);
+        }));
 
     div()
         .h(px(HEADER_HEIGHT))
@@ -422,7 +445,9 @@ pub fn render(
         .items_center()
         .justify_center()
         .gap(px(14.))
+        .px(px(46.))
         .child(search_box)
         .child(dots)
+        .child(add_button)
         .child(more_button)
 }

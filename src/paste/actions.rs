@@ -16,10 +16,30 @@ use crate::store::ClipItem;
 
 gpui_kit::actions!(clipboard_panel, [PreviousCategory, NextCategory]);
 
-/// 在内置筛选与自定义分类之间循环切换。
+/// 让当前分类按钮在分类过多、需要横向滚动时保持可见。
+fn scroll_active_category(root: &PasteRoot) {
+    let index = {
+        let shared = root.overlay.lock().unwrap();
+        if let Some(category_id) = shared.paste.active_category {
+            shared
+                .paste
+                .categories
+                .iter()
+                .position(|category| category.id == category_id)
+                .map(|index| index + 1)
+                .unwrap_or(0)
+        } else {
+            0
+        }
+    };
+    root.category_scroll.scroll_to_item(index);
+}
+
+/// 在「剪贴板」与自定义分类之间循环切换。
 pub fn cycle_filter(root: &mut PasteRoot, forward: bool, cx: &mut Context<PasteRoot>) {
     root.overlay.lock().unwrap().paste.cycle_category(forward);
     root.scroll.scroll_to_item(0);
+    scroll_active_category(root);
     root.clear_toast();
     cx.notify();
 }
@@ -261,6 +281,7 @@ pub fn select_filter(root: &mut PasteRoot, filter: Filter, cx: &mut Context<Past
     root.overlay.lock().unwrap().paste.select_filter(filter);
     // 过滤后的列表从第一张开始展示，重置滚动位置，避免保留旧列表的偏移。
     root.scroll.scroll_to_item(0);
+    scroll_active_category(root);
     root.clear_toast();
     cx.notify();
 }
@@ -272,6 +293,7 @@ pub fn select_category(root: &mut PasteRoot, category_id: i64, cx: &mut Context<
         .paste
         .select_category(category_id);
     root.scroll.scroll_to_item(0);
+    scroll_active_category(root);
     root.clear_toast();
     cx.notify();
 }
@@ -416,6 +438,7 @@ pub fn delete_settings_category(
                 root.settings_rename_target = None;
             }
             root.settings_message = Some("已删除分类".into());
+            scroll_active_category(root);
         }
         Ok(false) => root.settings_message = Some("分类不存在，可能已被删除".into()),
         Err(error) => root.settings_message = Some(format!("删除失败：{error}").into()),
@@ -487,6 +510,7 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
         state.focus(window, cx);
     });
     root.scroll.scroll_to_item(0);
+    scroll_active_category(root);
     root.clear_toast();
     cx.notify();
 }

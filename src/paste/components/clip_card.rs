@@ -1,9 +1,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::{FluentBuilder as _, StyledImage as _};
 use gpui_kit::{
-    ClickEvent, Context, FontWeight, ImageSource, InteractiveElement as _, IntoElement, ObjectFit,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, img, px,
-    rgba,
+    BoxShadow, ClickEvent, Context, FontWeight, ImageSource, InteractiveElement as _, IntoElement,
+    ObjectFit, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div,
+    img, px, rgba,
 };
 
 use super::super::PasteRoot;
@@ -84,8 +84,12 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
         }));
 
     if model.selected {
-        // 选中态只换描边颜色：不加阴影、不改边框宽度、不改任何尺寸。
-        card = card.border_color(rgba(ACCENT_BORDER));
+        // 选中态：3px 蓝色描边 + 外发光，卡片外框尺寸保持不变。
+        card = card.border_3().border_color(rgba(ACCENT)).shadow(vec![
+            BoxShadow::new(px(0.), px(0.), ink(ACCENT_GLOW))
+                .blur_radius(px(18.))
+                .spread_radius(px(3.)),
+        ]);
     } else {
         card = card
             .border_color(rgba(BORDER))

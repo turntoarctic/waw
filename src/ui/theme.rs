@@ -8,7 +8,8 @@ use gpui_kit::{App, Background, Hsla, linear_color_stop, linear_gradient, rgba};
 
 use crate::paste::ClipKind;
 
-pub const PANEL: u32 = 0xF3E8D7FF;
+/// 半透明暖奶油色面板；Windows 11 上由 DWM acrylic backdrop 透出模糊背景。
+pub const PANEL: u32 = 0xF3E8D7D9;
 pub const PANEL_BORDER: u32 = 0xFFFFFFB3;
 pub const SURFACE_3: u32 = 0xE6DAC7FF;
 pub const SEARCH_BG: u32 = 0xE3D6C2FF;
@@ -28,7 +29,6 @@ pub const HOVER: u32 = 0x3C302012;
 pub const ACCENT: u32 = 0x168CF0FF;
 pub const ACCENT_LIGHT: u32 = 0x0F78D4FF;
 pub const ACCENT_SOFT: u32 = 0x168CF020;
-pub const ACCENT_BORDER: u32 = 0x168CF0FF;
 pub const ACCENT_GLOW: u32 = 0x168CF040;
 pub const SELECTION: u32 = 0x168CF04D;
 

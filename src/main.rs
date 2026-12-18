@@ -10,6 +10,7 @@
 //! - `ui/`：应用共享的视觉令牌与小组件
 //! - `platform.rs`：操作系统薄封装
 
+mod acrylic;
 mod app;
 mod clipboard;
 mod overlay;

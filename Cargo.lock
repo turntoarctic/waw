@@ -2849,6 +2849,7 @@ dependencies = [
  "global-hotkey",
  "gpui-kit",
  "image",
+ "raw-window-handle",
  "rusqlite",
  "serde_json",
  "tempfile",
