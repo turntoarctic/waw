@@ -55,7 +55,7 @@ fn open_toolbox_window(
                 cx,
             ))),
             titlebar: None, // 顶部保留透明拖拽条，没有标题文字或窗口按钮
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: WindowBackgroundAppearance::Transparent,
             is_resizable: false,
             is_minimizable: true,
             ..Default::default()
