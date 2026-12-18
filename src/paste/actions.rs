@@ -3,6 +3,7 @@
 //! 统一锁顺序：先拿到需要的数据并释放 `overlay` 锁，再访问 Store/系统剪贴板；
 //! 绝不在持有 overlay 锁时执行 IO，避免和后台轮询/打开窗口互相等待。
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
@@ -10,11 +11,23 @@ use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
 use super::layout::PAGE_SIZE;
 use super::model::Filter;
 use super::{CardMenu, ColorPickerState, PasteRoot, ToastKind};
-use crate::overlay;
+use crate::overlay::{self, Overlay};
 use crate::platform;
 use crate::store::ClipItem;
 
 gpui_kit::actions!(clipboard_panel, [PreviousCategory, NextCategory]);
+
+/// 键盘监听在窗口事件分发栈中运行；此时直接 update/remove 当前窗口会失败。
+/// 用一个极短的后台定时器离开本轮按键分发，再在 App 上下文里关闭窗口。
+fn close_overlay_deferred(state: Arc<Mutex<Overlay>>, cx: &mut Context<PasteRoot>) {
+    cx.spawn(async move |_weak, cx| {
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+        cx.update(|cx| overlay::close(&state, cx));
+    })
+    .detach();
+}
 
 /// 让当前分类按钮在分类过多、需要横向滚动时保持可见。
 fn scroll_active_category(root: &PasteRoot) {
@@ -151,7 +164,7 @@ pub fn handle_key_down(
                     // 搜索已展开且没有查询词：先收起搜索，第二次 Esc 才关窗。
                     focus_root(root, window, cx);
                 } else {
-                    overlay::close(&root.overlay, cx);
+                    close_overlay_deferred(root.overlay.clone(), cx);
                 }
                 cx.stop_propagation();
                 return;
@@ -701,7 +714,7 @@ pub fn copy_selected(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
         Ok(()) => {
             let close_after_copy = root.overlay.lock().unwrap().close_after_enter;
             if close_after_copy {
-                overlay::close(&root.overlay, cx);
+                close_overlay_deferred(root.overlay.clone(), cx);
             } else {
                 root.show_toast(ToastKind::Success, "复制成功", cx);
             }
