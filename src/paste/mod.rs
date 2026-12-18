@@ -44,6 +44,13 @@ pub struct CardMenu {
     pub show_move: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct ColorPickerState {
+    pub category_id: i64,
+    pub x: f32,
+    pub y: f32,
+}
+
 /// 剪贴板窗口的根视图。所有快捷键都在根节点 capture 阶段先处理，
 /// 所以搜索框聚焦时方向键、Ctrl+数字、Ctrl+P 仍然有效。
 pub struct PasteRoot {
@@ -55,6 +62,7 @@ pub struct PasteRoot {
     pub category_scroll: ScrollHandle,
     pub card_menu: Option<CardMenu>,
     pub menu_scroll: ScrollHandle,
+    pub color_picker: Option<ColorPickerState>,
     pub detail_item: Option<i64>,
     pub detail_scroll: ScrollHandle,
     pub window_handle: AnyWindowHandle,
@@ -168,7 +176,9 @@ pub fn create_root(
                 match event {
                     InputEvent::Change if this.draft_category_id.is_some() => cx.notify(),
                     InputEvent::PressEnter { .. } | InputEvent::Blur
-                        if this.draft_category_id.is_some() =>
+                        if this.draft_category_id.is_some()
+                            && (matches!(event, InputEvent::PressEnter { .. })
+                                || this.color_picker.is_none()) =>
                     {
                         let name = state.read(cx).value().to_string();
                         let was_enter = matches!(event, InputEvent::PressEnter { .. });
@@ -194,6 +204,7 @@ pub fn create_root(
             category_scroll: ScrollHandle::new(),
             card_menu: None,
             menu_scroll: ScrollHandle::new(),
+            color_picker: None,
             detail_item: None,
             detail_scroll: ScrollHandle::new(),
             window_handle,

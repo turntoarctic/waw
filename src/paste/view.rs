@@ -14,7 +14,7 @@ use gpui_kit::{
 use super::PasteRoot;
 use super::actions::{self, NextCategory, PreviousCategory};
 use super::components::clip_card::{self, CardModel};
-use super::components::{card_menu, detail_dialog, empty_state, header, toast};
+use super::components::{card_menu, color_picker, detail_dialog, empty_state, header, toast};
 use super::layout::{
     CARD_GAP, CONTENT_BOTTOM_PADDING, CONTENT_PADDING_X, CONTENT_TOP_PADDING, PANEL_RADIUS,
 };
@@ -211,6 +211,32 @@ pub fn render(
             viewport.width.as_f32(),
             viewport.height.as_f32(),
             cx,
+        ));
+    }
+    if let Some(picker) = root.color_picker {
+        let picker_category_id = picker.category_id;
+        let selected = {
+            let shared = root.overlay.lock().unwrap();
+            shared
+                .paste
+                .categories
+                .iter()
+                .find(|category| category.id == picker.category_id)
+                .map(|category| category.color)
+                .unwrap_or(0)
+        };
+        shell = shell.child(color_picker::render(
+            selected,
+            picker,
+            "header-color-option",
+            (viewport.width.as_f32(), viewport.height.as_f32()),
+            cx,
+            move |this, color, window, cx| {
+                actions::set_category_color(this, picker_category_id, color, window, cx);
+            },
+            |this, window, cx| {
+                actions::close_color_picker(this, window, cx);
+            },
         ));
     }
     shell

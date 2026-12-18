@@ -9,7 +9,7 @@ use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
 use super::layout::PAGE_SIZE;
 use super::model::Filter;
-use super::{CardMenu, PasteRoot, ToastKind};
+use super::{CardMenu, ColorPickerState, PasteRoot, ToastKind};
 use crate::overlay;
 use crate::platform;
 use crate::store::ClipItem;
@@ -83,6 +83,11 @@ pub fn handle_key_down(
     let command = mods.control || mods.platform;
     let navigation_mods = mods.control || mods.alt || mods.platform || mods.function;
     let search_focused = root.search.focus_handle(cx).is_focused(window);
+    if root.color_picker.is_some() && !ev.is_held && key == "escape" {
+        close_color_picker(root, window, cx);
+        cx.stop_propagation();
+        return;
+    }
     // 分类改名输入框聚焦时，把按键完整交给输入控件（含回车提交和光标移动）。
     if root.category_input.focus_handle(cx).is_focused(window) {
         return;
@@ -270,7 +275,15 @@ pub fn select_position(root: &mut PasteRoot, position: usize, cx: &mut Context<P
     }
 }
 
+fn commit_pending_category_draft(root: &mut PasteRoot, cx: &mut Context<PasteRoot>) {
+    if root.draft_category_id.is_some() {
+        let name = root.category_input.read(cx).value().to_string();
+        commit_category_rename(root, &name, cx);
+    }
+}
+
 pub fn select_by_id(root: &mut PasteRoot, id: i64, cx: &mut Context<PasteRoot>) {
+    commit_pending_category_draft(root, cx);
     root.card_menu = None;
     let position = {
         let mut shared = root.overlay.lock().unwrap();
@@ -289,6 +302,7 @@ pub fn select_by_id(root: &mut PasteRoot, id: i64, cx: &mut Context<PasteRoot>) 
 }
 
 pub fn select_filter(root: &mut PasteRoot, filter: Filter, cx: &mut Context<PasteRoot>) {
+    commit_pending_category_draft(root, cx);
     root.overlay.lock().unwrap().paste.select_filter(filter);
     // 过滤后的列表从第一张开始展示，重置滚动位置，避免保留旧列表的偏移。
     root.scroll.scroll_to_item(0);
@@ -298,6 +312,7 @@ pub fn select_filter(root: &mut PasteRoot, filter: Filter, cx: &mut Context<Past
 }
 
 pub fn select_category(root: &mut PasteRoot, category_id: i64, cx: &mut Context<PasteRoot>) {
+    commit_pending_category_draft(root, cx);
     root.overlay
         .lock()
         .unwrap()
@@ -412,6 +427,7 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
         let pending_name = root.category_input.read(cx).value().to_string();
         commit_category_rename(root, &pending_name, cx);
     }
+    root.color_picker = None;
     let existing_names = {
         let shared = root.overlay.lock().unwrap();
         let paste = &shared.paste;
@@ -469,11 +485,40 @@ pub fn create_category(root: &mut PasteRoot, window: &mut Window, cx: &mut Conte
     cx.notify();
 }
 
+pub fn toggle_color_picker(
+    root: &mut PasteRoot,
+    category_id: i64,
+    position: gpui_kit::Point<gpui_kit::Pixels>,
+    cx: &mut Context<PasteRoot>,
+) {
+    let open = root
+        .color_picker
+        .is_some_and(|picker| picker.category_id == category_id);
+    root.color_picker = (!open).then_some(ColorPickerState {
+        category_id,
+        x: position.x.as_f32(),
+        y: position.y.as_f32(),
+    });
+    cx.notify();
+}
+
+pub fn close_color_picker(root: &mut PasteRoot, window: &mut Window, cx: &mut Context<PasteRoot>) {
+    if root.color_picker.take().is_some() {
+        if root.draft_category_id.is_some() {
+            root.category_input.update(cx, |state, cx| {
+                state.focus(window, cx);
+            });
+        }
+        cx.notify();
+    }
+}
+
 /// 在新建分类的行内输入框或设置 popover 的编辑行里选择圆点颜色。
 pub fn set_category_color(
     root: &mut PasteRoot,
     category_id: i64,
     color: u8,
+    window: &mut Window,
     cx: &mut Context<PasteRoot>,
 ) {
     let saved = {
@@ -493,6 +538,12 @@ pub fn set_category_color(
             {
                 category.color = color;
             }
+            root.color_picker = None;
+            if root.draft_category_id == Some(category_id) {
+                root.category_input.update(cx, |state, cx| {
+                    state.focus(window, cx);
+                });
+            }
             cx.notify();
         }
         Err(error) => {
@@ -507,6 +558,7 @@ pub fn commit_category_rename(root: &mut PasteRoot, raw_name: &str, cx: &mut Con
     let Some(category_id) = root.draft_category_id.take() else {
         return;
     };
+    root.color_picker = None;
     let raw_name = raw_name.trim();
     let base_name: String = if raw_name.is_empty() {
         "新分类".to_string()

@@ -2,7 +2,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::{
     BoxShadow, Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgba,
+    MouseButton, MouseDownEvent, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    Window, div, px, rgba,
 };
 
 use super::super::PasteRoot;
@@ -165,24 +166,31 @@ pub fn render(
             let active = active_category == Some(category_id);
             let id: gpui_kit::SharedString = format!("filter-category-{category_id}").into();
             let dot_color = category_palette_color(category.color);
-            let mut swatches = div().flex().items_center().gap(px(3.)).flex_shrink_0();
-            for (index, color) in CATEGORY_COLORS.iter().enumerate() {
-                let selected = category.color as usize == index;
-                swatches = swatches.child(
-                    div()
-                        .id(gpui_kit::SharedString::from(format!("draft-color-{index}")))
-                        .size(px(if selected { 13. } else { 10. }))
-                        .flex_shrink_0()
-                        .rounded_full()
-                        .cursor_pointer()
-                        .bg(rgba(*color))
-                        .border_1()
-                        .border_color(rgba(if selected { 0xFFFFFFFF } else { 0x00000000 }))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            actions::set_category_color(this, category_id, index as u8, cx);
-                        })),
+            let picker_open = root
+                .color_picker
+                .is_some_and(|picker| picker.category_id == category_id);
+            let color_trigger = div()
+                .id(gpui_kit::SharedString::from(format!(
+                    "draft-color-trigger-{category_id}"
+                )))
+                .h(px(24.))
+                .px(px(4.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .flex_shrink_0()
+                .cursor_pointer()
+                .bg(rgba(if picker_open { ACCENT_SOFT } else { 0x00000000 }))
+                .hover(|style| style.bg(rgba(HOVER)))
+                .child(div().size(px(11.)).rounded_full().bg(rgba(dot_color)))
+                .child(icon(IconName::ChevronDown, 13.).text_color(rgba(TEXT_SECONDARY)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                        actions::toggle_color_picker(this, category_id, event.position, cx);
+                    }),
                 );
-            }
             let button = if root.draft_category_id == Some(category_id) {
                 div()
                     .id(id)
@@ -211,7 +219,7 @@ pub fn render(
                                 .text_color(rgba(TEXT_PRIMARY)),
                         ),
                     )
-                    .child(swatches)
+                    .child(color_trigger)
                     .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
                         actions::move_item_to_category(this, drag.item_id, Some(category_id), cx);
                     }))

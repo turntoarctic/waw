@@ -7,12 +7,15 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, BoxShadow, Context, Div, ElementId, Entity, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px, rgba,
+    AppContext as _, BoxShadow, ClickEvent, Context, Div, ElementId, Entity, FocusHandle,
+    FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    div, px, rgba,
 };
 
+use super::super::ColorPickerState;
 use super::super::model::Filter;
+use super::color_picker;
 use crate::overlay::Overlay;
 use crate::ui::theme::*;
 use crate::ui::widgets::icon;
@@ -21,6 +24,7 @@ pub struct SettingsPopover {
     overlay: Arc<Mutex<Overlay>>,
     rename_input: Entity<InputState>,
     rename_target: Option<i64>,
+    color_picker: Option<ColorPickerState>,
     message: Option<SharedString>,
     focus_handle: FocusHandle,
     scroll: ScrollHandle,
@@ -137,6 +141,7 @@ impl SettingsPopover {
             overlay,
             rename_input,
             rename_target: None,
+            color_picker: None,
             message: None,
             focus_handle,
             scroll: ScrollHandle::new(),
@@ -153,6 +158,7 @@ impl SettingsPopover {
 
     fn begin_rename(&mut self, id: i64, name: String, window: &mut Window, cx: &mut Context<Self>) {
         self.rename_target = Some(id);
+        self.color_picker = None;
         self.message = None;
         self.rename_input.update(cx, |state, cx| {
             state.set_value(name, window, cx);
@@ -227,6 +233,7 @@ impl SettingsPopover {
             }
         }
         self.rename_target = None;
+        self.color_picker = None;
         self.refresh_clipboard(cx);
         cx.notify();
     }
@@ -250,6 +257,12 @@ impl SettingsPopover {
                 drop(shared);
                 if self.rename_target == Some(category_id) {
                     self.rename_target = None;
+                }
+                if self
+                    .color_picker
+                    .is_some_and(|picker| picker.category_id == category_id)
+                {
+                    self.color_picker = None;
                 }
                 self.message = Some("已删除分类".into());
                 self.refresh_clipboard(cx);
@@ -275,6 +288,7 @@ impl SettingsPopover {
                 {
                     category.color = color;
                 }
+                self.color_picker = None;
                 self.message = Some("已更新分类颜色".into());
                 self.refresh_clipboard(cx);
             }
@@ -286,7 +300,7 @@ impl SettingsPopover {
 }
 
 impl Render for SettingsPopover {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (categories, auto_close, close_after_enter, pause) = {
             let shared = self.overlay.lock().unwrap();
             (
@@ -338,24 +352,39 @@ impl Render for SettingsPopover {
                 .flex_shrink_0()
                 .bg(rgba(category_palette_color(category.color)));
             if self.rename_target == Some(id) {
-                let mut swatches = div().flex().items_center().gap(px(3.)).flex_shrink_0();
-                for (index, color) in CATEGORY_COLORS.iter().enumerate() {
-                    let selected = category.color as usize == index;
-                    swatches = swatches.child(
-                        div()
-                            .id(format!("settings-color-{id}-{index}"))
-                            .size(px(if selected { 14. } else { 11. }))
-                            .flex_shrink_0()
-                            .rounded_full()
-                            .cursor_pointer()
-                            .bg(rgba(*color))
-                            .border_2()
-                            .border_color(rgba(if selected { ACCENT } else { 0x00000000 }))
-                            .on_click(cx.listener(move |this, _ev, _window, cx| {
-                                this.set_color(id, index as u8, cx);
-                            })),
-                    );
-                }
+                let picker_open = self
+                    .color_picker
+                    .is_some_and(|picker| picker.category_id == id);
+                let color_trigger = div()
+                    .id(format!("settings-color-trigger-{id}"))
+                    .h(px(24.))
+                    .px(px(4.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    .bg(rgba(if picker_open { ACCENT_SOFT } else { SURFACE_3 }))
+                    .hover(|style| style.bg(rgba(HOVER)))
+                    .child(dot)
+                    .child(icon(IconName::ChevronDown, 12.).text_color(rgba(TEXT_SECONDARY)))
+                    .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
+                        let position = event.position();
+                        if this
+                            .color_picker
+                            .is_some_and(|picker| picker.category_id == id)
+                        {
+                            this.color_picker = None;
+                        } else {
+                            this.color_picker = Some(ColorPickerState {
+                                category_id: id,
+                                x: position.x.as_f32(),
+                                y: position.y.as_f32(),
+                            });
+                        }
+                        cx.notify();
+                    }));
                 rows = rows.child(
                     div()
                         .h(px(34.))
@@ -367,8 +396,7 @@ impl Render for SettingsPopover {
                         .bg(rgba(CARD_BODY))
                         .border_1()
                         .border_color(rgba(ACCENT))
-                        .child(dot)
-                        .child(swatches)
+                        .child(color_trigger)
                         .child(
                             div()
                                 .flex_1()
@@ -413,6 +441,7 @@ impl Render for SettingsPopover {
                             .on_click(cx.listener(
                                 |this, _ev, _window, cx| {
                                     this.rename_target = None;
+                                    this.color_picker = None;
                                     this.message = None;
                                     cx.notify();
                                 },
@@ -484,7 +513,7 @@ impl Render for SettingsPopover {
             .child(icon(IconName::Folder, 14.))
             .child("还没有自定义分类，使用顶部 + 新建");
 
-        div()
+        let popup = div()
             .size_full()
             .rounded(px(16.))
             .overflow_hidden()
@@ -501,8 +530,14 @@ impl Render for SettingsPopover {
             ])
             .track_focus(&self.focus_handle)
             .capture_key_down(
-                cx.listener(|_this, ev: &gpui_kit::KeyDownEvent, window, cx| {
+                cx.listener(|this, ev: &gpui_kit::KeyDownEvent, window, cx| {
                     if ev.keystroke.key == "escape" {
+                        if this.color_picker.is_some() {
+                            this.color_picker = None;
+                            cx.notify();
+                            cx.stop_propagation();
+                            return;
+                        }
                         window.remove_window();
                         cx.stop_propagation();
                     }
@@ -644,6 +679,30 @@ impl Render for SettingsPopover {
                             .text_color(rgba(TEXT_MUTED))
                             .child("设置与分类修改会立即保存。")
                     }),
-            )
+            );
+
+        let mut shell = div().relative().size_full().child(popup);
+        if let Some(picker) = self.color_picker {
+            let picker_category_id = picker.category_id;
+            let selected = categories
+                .iter()
+                .find(|category| category.id == picker.category_id)
+                .map(|category| category.color)
+                .unwrap_or(0);
+            let viewport = window.viewport_size();
+            shell = shell.child(color_picker::render(
+                selected,
+                picker,
+                "settings-color-option",
+                (viewport.width.as_f32(), viewport.height.as_f32()),
+                cx,
+                move |this, color, _window, cx| this.set_color(picker_category_id, color, cx),
+                |this, _window, cx| {
+                    this.color_picker = None;
+                    cx.notify();
+                },
+            ));
+        }
+        shell
     }
 }
