@@ -1,8 +1,7 @@
-//! 工具箱主窗口：原标题栏 + 手机小组件式看板。
+//! 工具箱主窗口：无标题文字与窗口按钮的小组件看板，顶部保留一条可拖拽区域。
 //!
-//! 五张等宽等高的小组件（剪贴板 / 截图 / 天气 / OCR / 密码管理）在 3 列网格里对齐，
-//! 左上角标题为「我的助手」；天气卡接入 Open-Meteo 的两天预报。
-//! 窗口使用自绘标题栏（拖拽 + 最小化/最大化/关闭），关闭后由托盘继续保活。
+//! 左上是最大的天气卡（Open-Meteo 未来五天），右侧是 OCR / 密码管理，
+//! 底部是剪贴板 / 截图；窗口失去焦点后关闭，双击托盘图标可再次唤出。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,7 +9,7 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AppContext as _, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
+    AppContext as _, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, WindowControlArea, div, px, rgba,
 };
@@ -103,25 +102,6 @@ impl Toolbox {
         })
         .detach();
     }
-}
-
-fn window_control_button(id: &'static str, icon_name: IconName, danger: bool) -> Stateful<Div> {
-    let button = div()
-        .id(id)
-        .size(px(24.))
-        .flex_shrink_0()
-        .rounded(px(9.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .text_color(rgba(INK_SOFT));
-    let button = if danger {
-        button.hover(|style| style.bg(rgba(0xE5484DFF)).text_color(rgba(0xFFFFFFFF)))
-    } else {
-        button.hover(|style| style.bg(rgba(0xE7E1D6FF)).text_color(rgba(INK)))
-    };
-    button.child(icon(icon_name, 13.))
 }
 
 fn monitor_toggle(monitoring: bool) -> Stateful<Div> {
@@ -533,26 +513,13 @@ impl Render for Toolbox {
             (items.len(), items.iter().filter(|item| item.pinned).count())
         };
 
-        let maximize_icon = if window.is_maximized() {
-            IconName::WindowRestore
-        } else {
-            IconName::WindowMaximize
-        };
-
         let mut drag_area = div()
             .flex_1()
             .h_full()
             .flex()
             .items_center()
-            .gap(px(10.))
-            .window_control_area(WindowControlArea::Drag)
-            .child(
-                div()
-                    .text_size(px(14.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgba(INK))
-                    .child("我的助手"),
-            );
+            .justify_center()
+            .window_control_area(WindowControlArea::Drag);
         if let Some(notice) = self.notice {
             drag_area = drag_area.child(
                 div()
@@ -563,40 +530,12 @@ impl Render for Toolbox {
         }
 
         let header = div()
-            .h(px(28.))
+            .h(px(22.))
             .w_full()
             .flex_shrink_0()
             .flex()
             .items_center()
-            .justify_between()
-            .px(px(10.))
-            .child(drag_area)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(2.))
-                    .child(
-                        window_control_button("win-minimize", IconName::WindowMinimize, false)
-                            .on_click(cx.listener(|_, _: &ClickEvent, window, _| {
-                                window.minimize_window();
-                            })),
-                    )
-                    .child(
-                        window_control_button("win-maximize", maximize_icon, false).on_click(
-                            cx.listener(|_, _: &ClickEvent, window, _| {
-                                window.zoom_window();
-                            }),
-                        ),
-                    )
-                    .child(
-                        window_control_button("win-close", IconName::WindowClose, true).on_click(
-                            cx.listener(|_, _: &ClickEvent, window, _| {
-                                window.remove_window();
-                            }),
-                        ),
-                    ),
-            );
+            .child(drag_area);
 
         let clipboard_middle = if settings_open {
             div()

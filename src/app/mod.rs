@@ -24,6 +24,7 @@ use crate::ui;
 struct ToolboxHost {
     window: Mutex<Option<gpui_kit::AnyWindowHandle>>,
     opening: AtomicBool,
+    was_active: AtomicBool,
 }
 
 fn open_toolbox_window(
@@ -73,6 +74,9 @@ fn open_toolbox_window(
             .store(false, std::sync::atomic::Ordering::Release);
         match result {
             Ok((handle, _)) => {
+                host_for_task
+                    .was_active
+                    .store(false, std::sync::atomic::Ordering::Release);
                 *host_for_task.window.lock().unwrap() = Some(handle);
                 let host_on_close = host_for_task.clone();
                 // 关闭窗口时只清空句柄，让应用继续常驻系统托盘；
@@ -80,6 +84,9 @@ fn open_toolbox_window(
                 let _ = handle.update(cx, move |_, window, cx| {
                     window.on_window_should_close(cx, move |_window, _cx| {
                         *host_on_close.window.lock().unwrap() = None;
+                        host_on_close
+                            .was_active
+                            .store(false, std::sync::atomic::Ordering::Release);
                         true
                     });
                 });
@@ -195,6 +202,7 @@ pub fn run() {
             let pause_for_events = pause.clone();
             let overlay_for_events = overlay.clone();
             let mut last_monitoring = !pause_for_events.load(Ordering::Relaxed);
+            let toolbox_close_on_blur = !dev::enabled("GPUI_TOOLBOX_DISABLE_AUTO_CLOSE");
             cx.spawn(async move |cx| {
                 loop {
                     cx.background_executor()
@@ -246,6 +254,31 @@ pub fn run() {
                         }
                     }
 
+                    // 工具箱主面板：拿到过焦点后一旦失去焦点就关闭，由托盘双击或菜单重新唤出。
+                    if toolbox_close_on_blur {
+                        let window = *toolbox_for_events.window.lock().unwrap();
+                        if let Some(handle) = window {
+                            let active = cx
+                                .update(|cx| {
+                                    handle.update(cx, |_, window, _| window.is_window_active())
+                                })
+                                .unwrap_or(false);
+                            if active {
+                                toolbox_for_events.was_active.store(true, Ordering::Release);
+                            } else if toolbox_for_events.was_active.load(Ordering::Acquire) {
+                                toolbox_for_events
+                                    .was_active
+                                    .store(false, Ordering::Release);
+                                *toolbox_for_events.window.lock().unwrap() = None;
+                                cx.update(|cx| {
+                                    let _ = handle.update(cx, |_, window, _| {
+                                        window.remove_window();
+                                    });
+                                });
+                            }
+                        }
+                    }
+
                     // 全局热键：Alt+V 切换剪贴板面板
                     while let Ok(event) = global_hotkey::GlobalHotKeyEvent::receiver().try_recv() {
                         if event.id() == hotkey.id()
@@ -276,6 +309,25 @@ pub fn run() {
                                 cx.update(|cx| cx.quit());
                             }
                             _ => {}
+                        }
+                    }
+
+                    // 双击系统托盘图标：唤出工具箱（已最小化则还原，已关闭则重建）。
+                    while let Ok(event) = tray_icon::TrayIconEvent::receiver().try_recv() {
+                        if let tray_icon::TrayIconEvent::DoubleClick {
+                            button: tray_icon::MouseButton::Left,
+                            ..
+                        } = event
+                        {
+                            cx.update(|cx| {
+                                show_toolbox_window(
+                                    &toolbox_for_events,
+                                    store_for_events.clone(),
+                                    pause_for_events.clone(),
+                                    overlay_for_events.clone(),
+                                    cx,
+                                );
+                            });
                         }
                     }
 
