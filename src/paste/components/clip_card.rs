@@ -434,9 +434,14 @@ pub fn render(model: &CardModel, cx: &mut Context<PasteRoot>) -> impl IntoElemen
                 let selected = model.selected;
                 move |element, delta| {
                     if selected {
-                        // 选中项轻轻抬起再落回，给方向键/点击选择一个短促的确认感。
-                        let lift = (std::f32::consts::PI * delta).sin();
-                        element.relative().top(px(-3.5 * lift))
+                        // 只脉冲蓝色光晕，不移动卡片位置：卡片轨道的高度正好是卡片高度，
+                        // 如果上抬会越过滚动容器的顶部而被裁掉一小块。
+                        let pulse = (std::f32::consts::PI * delta).sin();
+                        element.shadow(vec![
+                            BoxShadow::new(px(0.), px(0.), ink(ACCENT_GLOW))
+                                .blur_radius(px(18. + 10. * pulse))
+                                .spread_radius(px(3. + 2. * pulse)),
+                        ])
                     } else {
                         element
                     }
